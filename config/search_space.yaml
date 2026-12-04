@@ -1,0 +1,35 @@
+# Fixierter Search Space — wird NICHT dynamisch erweitert.
+# Änderungen hier = bewusste Entscheidung, im Log/Paper dokumentieren.
+
+# Breakout handelt fast alle Cryptos. Wir nutzen mehrere liquide Majors NICHT
+# zum Per-Coin-Tuning, sondern als Cross-Asset-Robustheitstest: eine Strategie,
+# die nur auf einem Coin funktioniert, hat vermutlich keinen echten Edge.
+symbols: [BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT, ADAUSDT,
+          LINKUSDT, AVAXUSDT, DOGEUSDT, LTCUSDT,
+          DOTUSDT, ATOMUSDT, NEARUSDT,
+          TRXUSDT, UNIUSDT, FILUSDT, INJUSDT]
+primary_symbol: BTCUSDT       # Entdeckung/Selektion hier; andere Coins = Bestätigung
+# ADA/LINK/AVAX/DOGE (2026-07 ergänzt): frische, unberührte Assets für den
+# Cross-Asset-Robustheitstest der eingefrorenen Strategie (keine Per-Coin-Tuning).
+# Volle TF-Leiter freigegeben. ACHTUNG: mehr TFs = mehr Trials = höhere
+# DSR-Latte. Nicht blind über alle sprayen, sondern hypothesengetrieben testen.
+timeframes: [15m, 30m, 1h, 4h, 8h, 12h, 1d]
+data_start: "2021-01-01"
+
+splits:
+  train: 0.60
+  validation: 0.20
+  holdout: 0.20        # zeitlich zuletzt, nur EINMAL am Ende anfassen
+
+walk_forward:
+  train_days: 120
+  test_days: 30
+
+costs:
+  fees: 0.001          # 0.10% pro Seite (konservativ, Taker)
+  slippage: 0.0005     # 0.05%
+
+thresholds:
+  min_trades: 30       # weniger = statistisch bedeutungslos -> rejected
+  dsr_min: 0.90        # Deflated Sharpe Probability, Latte steigt mit jedem Trial
+  sensitivity_factor: 0.5   # Median der ±10%-Perturbationen muss >= 0.5 * Basis-Sharpe sein
