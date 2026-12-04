@@ -1,4 +1,4 @@
-"""Registry: Familie -> Strategien. Das IST der fixierte Search Space (Code-Seite)."""
+"""Registry: family -> strategies. This IS the fixed search space (code side)."""
 from src.strategies.breakout import DonchianBreakout
 from src.strategies.composite import RegimeSwitch
 from src.strategies.meanrev import BollingerRevert, RsiRevert
@@ -53,4 +53,4 @@ def get_strategy(name: str):
         for s in strategies:
             if s.name == name:
                 return s
-    raise KeyError(f"Unbekannte Strategie '{name}'")
+    raise KeyError(f"Unknown strategy '{name}'")

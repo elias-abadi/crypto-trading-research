@@ -1,15 +1,15 @@
-"""Familie: SK — SK Trading System (Stefan Kassing), mechanisiert + Varianten.
+"""Family: SK — a published discretionary Fib system, mechanised + variants.
 
-Basis (V1 klassik): Chart-Hierarchie (HTF-Trend, LTF-Trade), Sequenz 0→A→B→C.
-- Kaufzone (B): Golden Pocket 50,0–66,7% Retracement der 0→A-Bewegung.
-- Ziel (C): Fib-Extension der 0→A-Bewegung ab B (klassisch 161,8%).
-- Stop: knapp unter Punkt 0 (Sequenz-Invalidierung).
+Base (V1 classic): chart hierarchy (HTF trend, LTF trade), sequence 0→A→B→C.
+- Buy zone (B): golden pocket 50.0–66.7% retracement of the 0→A move.
+- Target (C): Fib extension of the 0→A move from B (classically 161.8%).
+- Stop: just below point 0 (sequence invalidation).
 
-Varianten gegen das Speed-Problem (SK klassik grindet zu langsam):
-- V2 sk_fast: näheres Ziel bei 100%-Extension (SK-„Mindestziel", 1:1-Spiegel) →
-  häufigere/schnellere Gewinner, höhere Trefferquote, hittet das Funded-Target früher.
-- V3 sk_mtf: SK-Zone + MTF-Momentum-Filter (Entry erst bei Resumption über der
-  Fast-EMA) → bessere Entry-Qualität statt blind in die Zone kaufen.
+Variants against the speed problem (classic SK grinds too slowly):
+- V2 sk_fast: closer target at the 100% extension (the system's "minimum target", 1:1 mirror) →
+  more frequent/faster winners, higher hit rate, reaches the funded target sooner.
+- V3 sk_mtf: SK zone + MTF momentum filter (entry only on resumption above the
+  fast EMA) → better entry quality instead of buying blindly into the zone.
 """
 import numpy as np
 import pandas as pd
@@ -31,13 +31,13 @@ def _build_sk_signals(df: pd.DataFrame, p: dict, momentum_confirm: bool = False)
     zone_hi_L = sh - klo * rng
     long_entry = up & (close >= zone_lo_L) & (close <= zone_hi_L) & (rng > 0) & (close > wema)
 
-    # Bärische Sequenz: 0=sh, A=sl
+    # Bearish sequence: 0=sh, A=sl
     down = ~up
     zone_lo_S = sl + klo * rng
     zone_hi_S = sl + khi * rng
     short_entry = down & (close >= zone_lo_S) & (close <= zone_hi_S) & (rng > 0) & (close < wema)
 
-    # V3: Momentum-Bestätigung (Resumption über/unter der Fast-EMA)
+    # V3: momentum confirmation (resumption above/below the fast EMA)
     if momentum_confirm:
         fast = ema(close, int(p.get("fast_ema", 10)))
         long_entry = long_entry & (close > fast)
@@ -57,7 +57,7 @@ def _build_sk_signals(df: pd.DataFrame, p: dict, momentum_confirm: bool = False)
 
 
 class SKSequence(Strategy):
-    """V1 — SK klassik: Ziel bei 161,8%-Extension."""
+    """V1 — SK classic: target at the 161.8% extension."""
     name = "sk_sequence"
     family = "sk"
     param_grid = {
@@ -70,7 +70,7 @@ class SKSequence(Strategy):
 
 
 class SKFastTarget(SKSequence):
-    """V2 — näheres Ziel (100%-Extension = SK-Mindestziel). Schneller, öfter grün."""
+    """V2 — closer target (100% extension = minimum target). Faster, green more often."""
     name = "sk_fast"
     param_grid = {
         "swing": [8, 12], "weekly_span": [20],
@@ -82,7 +82,7 @@ class SKFastTarget(SKSequence):
 
 
 class SKMtfConfluence(SKSequence):
-    """V3 — SK-Zone + MTF-Momentum-Filter (Entry erst bei Resumption)."""
+    """V3 — SK zone + MTF momentum filter (entry only on resumption)."""
     name = "sk_mtf"
     param_grid = {
         "swing": [8, 12], "weekly_span": [20],

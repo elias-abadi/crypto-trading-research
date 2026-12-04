@@ -1,18 +1,18 @@
-"""Forward-Paper-Engine (STANDALONE) — eine Datei, für Hermes/VPS.
+"""Forward paper engine (STANDALONE): one file, runs on any small server.
 
-Nur Abhängigkeiten: pandas, numpy, requests.  KEIN Projekt-Setup nötig.
-Strategie fixiert: sk_confluence · 4h · Score>=2 · 0,25% Risiko · DD-Waechter -4%.
+Dependencies only: pandas, numpy, requests. NO project setup needed.
+Strategy frozen: sk_confluence · 4h · score>=2 · 0.25% risk · drawdown guard -4%.
 
-Einrichten:
+Setup:
     python3 -m venv .venv
     .venv/bin/pip install pandas numpy requests
-Lauf (nach jedem 4h-Close):
+Run (after every 4h close):
     FORWARD_LIVE_START=2026-07-04 .venv/bin/python forward_standalone.py
 
-Ausgabe:
-    stdout          eine SIGNAL-Zeile je Setup (an Elias pushen)
-    forward_signals.json    maschinenlesbar (equity, dd, guard, signals[])
-    forward_ledger.csv      alle Paper-Trades seit Go-Live
+Output:
+    stdout          one SIGNAL line per setup (for notifications)
+    forward_signals.json    machine-readable (equity, dd, guard, signals[])
+    forward_ledger.csv      all paper trades since go-live
 """
 import json
 import os
@@ -35,19 +35,19 @@ LIVE_START = os.environ.get("FORWARD_LIVE_START", "2026-07-04")
 P = {"swing": 12, "ema_fast": 20, "sr_tol": 0.015, "poc_tol": 0.02,
      "poc_window": 120, "min_score": 2, "sl_atr": 2.0, "rr": 3.0, "atr_window": 14}
 
-# --- Elias-Erweiterung (2026-07-04): Struktur- + Equilibrium-Filter --------
-# Zusaetzliche Entry-Gates auf der UEBERGEORDNETEN, bestaetigten Marktstruktur.
-# Beide per Flag schaltbar; die SL-/Ziel-/Risikologik bleibt unangetastet.
-USE_STRUCT = True     # Higher-High/Lower-Low: Long nur im bestaetigten Aufwaerts-
-                      # Leg, Short nur im Abwaerts-Leg -> NICHT gegen Higher Highs
-                      # shorten. confirmed_swings bestaetigt einen Pivot erst
-                      # MAJOR_SWING Bars spaeter = "auf Bestaetigung warten".
-USE_EQUI = True       # Equilibrium (0.5-Fib des Major-Swings): Long nur im
-                      # Discount (< 0.5), Short nur im Premium (> 0.5) -> keine
-                      # Entries nach bereits gelaufenem, massivem Impuls.
-                      # ACHTUNG: im 10-Fenster-Test SEHR restriktiv (Frequenz
-                      # stark runter). Bei zu wenigen Signalen zuerst hier False.
-MAJOR_SWING = 34      # Lookback der uebergeordneten Struktur (Bestaetigungsfenster).
+# --- Extension (2026-07-04): structure + equilibrium filter -----------------
+# Additional entry gates on the HIGHER-timeframe, confirmed market structure.
+# Both can be switched by flag; the stop/target/risk logic stays untouched.
+USE_STRUCT = True     # higher high / lower low: long only in a confirmed up-
+                      # leg, short only in a down-leg -> do NOT short against
+                      # higher highs. confirmed_swings confirms a pivot only
+                      # MAJOR_SWING bars later = "wait for confirmation".
+USE_EQUI = True       # equilibrium (0.5 Fib of the major swing): long only in
+                      # discount (< 0.5), short only in premium (> 0.5) -> no
+                      # entries after a large impulse has already run.
+                      # CAUTION: VERY restrictive in the 10-window test (frequency
+                      # drops sharply). With too few signals, set this to False first.
+MAJOR_SWING = 34      # lookback of the higher-timeframe structure (confirmation window).
 WATCHLIST = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "ADAUSDT",
              "LINKUSDT", "AVAXUSDT", "DOGEUSDT", "LTCUSDT", "DOTUSDT", "ATOMUSDT",
              "NEARUSDT", "TRXUSDT", "UNIUSDT", "FILUSDT", "INJUSDT"]
@@ -55,7 +55,7 @@ BINANCE = "https://api.binance.com/api/v3/klines"
 TF_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000,
          "8h": 28_800_000, "12h": 43_200_000, "1d": 86_400_000}
 
-# ---------------- Daten ----------------
+# ---------------- data ----------------
 def fetch_recent(symbol, tf="4h", days=320):
     end = int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
     cur = end - days * 86_400_000
@@ -119,7 +119,7 @@ def volume_poc(df, window=120, bins=24):
         poc[i] = lo + (int(vb.argmax()) + 0.5) / bins * (hi - lo)
     return pd.Series(poc, df.index)
 
-# ---------------- Strategie (sk_confluence) ----------------
+# ---------------- Strategy (sk_confluence) ----------------
 def signals(df, p):
     close = df["close"]
     e_fast = ema(close, int(p["ema_fast"]))
@@ -141,18 +141,18 @@ def signals(df, p):
     long_e = (bias_long & (sc_l >= ms)).fillna(False)
     short_e = (bias_short & (sc_s >= ms)).fillna(False)
 
-    # --- Elias-Filter: uebergeordnete Struktur + Equilibrium (Bestaetigung) --
-    # Long nur im bestaetigten Aufwaerts-Leg & im Discount; Short nur im
-    # bestaetigten Abwaerts-Leg & im Premium. confirmed_swings(MAJOR_SWING)
-    # liefert erst mit Verzoegerung ein Signal = wartet auf die Bestaetigung.
+    # --- Filter: higher-timeframe structure + equilibrium (confirmation) -----
+    # Long only in a confirmed up-leg & in discount; short only in a
+    # confirmed down-leg & in premium. confirmed_swings(MAJOR_SWING)
+    # signals only with a delay = waits for the confirmation.
     if USE_STRUCT or USE_EQUI:
         shM, slM, upM = confirmed_swings(df, MAJOR_SWING, MAJOR_SWING)
         allow_l = pd.Series(True, index=df.index)
         allow_s = pd.Series(True, index=df.index)
         if USE_STRUCT:
             upM = upM.fillna(False)
-            allow_l = allow_l & upM            # Long nur im Aufwaerts-Leg
-            allow_s = allow_s & (~upM)         # Short nur im Abwaerts-Leg (kein HH-Short)
+            allow_l = allow_l & upM            # long only in an up-leg
+            allow_s = allow_s & (~upM)         # short only in a down-leg (no short into higher highs)
         if USE_EQUI:
             eqM = (shM + slM) / 2.0
             allow_l = allow_l & (close <= eqM).fillna(False)   # Discount -> Long

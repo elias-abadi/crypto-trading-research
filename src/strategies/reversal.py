@@ -1,15 +1,15 @@
-"""Familie: Reversal — wo werden Gegenbewegungen eingeleitet?
+"""Family: reversal — where do counter-moves start?
 
-Der strukturelle Marker: Sweep & Reclaim (Swing Failure Pattern).
-Der Kurs stößt unter ein bestätigtes Swing-Tief (Stop-Jagd), wird aber sofort
-zurückgekauft und schließt wieder darüber — die Stops sind abgeräumt, die
-Gegenbewegung beginnt. Symmetrisch am Swing-Hoch für Shorts.
+The structural marker: sweep & reclaim (swing failure pattern).
+Price pushes below a confirmed swing low (stop hunt) but is bought back
+immediately and closes above it again: the stops are cleared and the
+counter-move begins. Symmetric at the swing high for shorts.
 
-Qualitätsfilter: nur Sweeps IN Richtung des Weekly-Trends handeln (ein Sweep
-des Swing-Tiefs im Aufwärtstrend = Ende des Pullbacks, nicht Gegentrend-Messer).
-SL-Pflicht: ATR-Trailing-Stop über die Engine (sl_atr), dazu strukturelle
-Invalidierung (Schluss unter dem gesweepten Tief) und Ziel am gegenüberliegenden
-Swing-Level.
+Quality filter: only trade sweeps IN the direction of the weekly trend (a sweep
+of the swing low in an uptrend = end of the pullback, not a falling knife).
+Stop mandatory: ATR trailing stop via the engine (sl_atr), plus structural
+invalidation (close below the swept low) and a target at the opposite
+swing level.
 """
 import pandas as pd
 
@@ -33,15 +33,15 @@ class SweepReclaim(Strategy):
         sh_lvl, sl_lvl, _ = confirmed_swings(df, int(p["swing"]), int(p["swing"]))
         wema = mtf_ema(df, "W", int(p["weekly_span"]))
 
-        # Long: Tief unter das Swing-Tief gestoßen, Schluss wieder darüber
+        # Long: low pushed below the swing low, close back above it
         sweep_now = (df["low"] < sl_lvl) & (close > sl_lvl)
         reclaim_next = (df["low"].shift(1) < sl_lvl.shift(1)) & \
                        (close > sl_lvl) & (close.shift(1) <= sl_lvl.shift(1))
         entries = (sweep_now | reclaim_next) & (close > wema)
-        # Exit: Invalidierung (Schluss unter dem Tief) oder Ziel (prior Swing-Hoch)
+        # Exit: invalidation (close below the low) or target (prior swing high)
         exits = (close < sl_lvl) | (close > sh_lvl)
 
-        # Short: symmetrisch am Swing-Hoch, nur im Weekly-Abwärtstrend
+        # Short: symmetric at the swing high, only in a weekly downtrend
         sweep_s = (df["high"] > sh_lvl) & (close < sh_lvl)
         reclaim_s = (df["high"].shift(1) > sh_lvl.shift(1)) & \
                     (close < sh_lvl) & (close.shift(1) >= sh_lvl.shift(1))

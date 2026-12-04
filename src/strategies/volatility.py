@@ -1,4 +1,4 @@
-"""Familie: Volatilitäts-basiert."""
+"""Family: volatility-based."""
 import pandas as pd
 
 from src.strategies.base import Signals, Strategy

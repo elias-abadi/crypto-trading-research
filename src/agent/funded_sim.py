@@ -1,13 +1,13 @@
-"""Ehrliche Funded-Account-Simulation mit Fixed-Risk Position Sizing.
+"""Honest funded-account simulation with fixed-risk position sizing.
 
-KEINE Strategieänderung — nur realistische Positionsgröße:
-Jeder Trade riskiert genau `risk_per_trade` (z.B. 1%) des Kontos.
+NO strategy change, only a realistic position size:
+every trade risks exactly `risk_per_trade` (e.g. 1%) of the account.
 Position = risk_per_trade / stop_distance.
 
-Das ändert die Dynamik fundamental:
-- Verluste sind auf ~1% gedeckelt
-- Gewinne skalieren mit dem CRV (bei CRV 6.7 → Gewinn ~6.7%)
-- DD hängt von der Losing-Streak ab, nicht von der Rohstrategie-DD
+This changes the dynamics fundamentally:
+- losses are capped at ~1%
+- wins scale with the reward-to-risk (at 6.7 → a win of ~6.7%)
+- drawdown depends on the losing streak, not on the raw strategy drawdown
 
     python -m src.agent.funded_sim
 """
@@ -32,19 +32,19 @@ def fixed_risk_equity(trades: pd.DataFrame, df: pd.DataFrame,
                       account: float = 5000.0,
                       max_dd_limit: float = 0.06,
                       daily_loss_limit: float = 0.04) -> dict:
-    """Simuliert einen Funded Account mit Fixed-Risk-Sizing.
+    """Simulate a funded account with fixed-risk sizing.
 
-    Für jeden Trade:
-    1. Stop-Distanz = |entry - stop| / entry (aus dem ATR-Trailing-Stop)
-    2. Position = risk_per_trade / stop_distance (als Bruchteil des Kontos)
+    For every trade:
+    1. stop distance = |entry - stop| / entry (from the ATR trailing stop)
+    2. position = risk_per_trade / stop_distance (as a fraction of the account)
     3. P&L = position_fraction × trade_return × equity
 
-    Prüft nach jedem Trade: DD-Limit, Daily-Loss-Limit.
+    After every trade, check the drawdown limit and the daily loss limit.
     """
     if len(trades) == 0:
         return {"equity_curve": [], "trades": [], "final_equity": account,
                 "max_dd": 0, "worst_day_loss": 0, "passed": False,
-                "reason": "keine Trades", "total_return_pct": 0}
+                "reason": "no trades", "total_return_pct": 0}
 
     equity = account
     peak = account
@@ -57,25 +57,25 @@ def fixed_risk_equity(trades: pd.DataFrame, df: pd.DataFrame,
         exit_time = t["exit_time"]
         trade_return = t["return"]  # Bruchteil, z.B. 0.05 = 5%
 
-        # Stop-Distanz aus ATR am Entry (14-Perioden ATR × 3)
-        # Wir approximieren: avg_loss bei dieser Strategie ist ~2-2.5%
-        # Besser: nutze den tatsächlichen Trade-Return als Proxy für Verluste
-        # und das CRV für Gewinne. Für die Positionsgröße verwenden wir
-        # einen festen Stop von sl_atr × ATR / price.
-        # Da wir die ATR zum Entry-Zeitpunkt nicht im Trade haben,
-        # nutzen wir den schlimmsten Fall: den Trade-Verlust selbst.
-        # Für Gewinner: die Position war dieselbe wie beim Entry-Risiko.
+        # Stop distance from the ATR at entry (14-period ATR × 3).
+        # We approximate: the average loss of this strategy is ~2-2.5%.
+        # Better: use the actual trade return as a proxy for losses
+        # and the reward-to-risk for wins. For the position size we use
+        # a fixed stop of sl_atr × ATR / price.
+        # Since the trade does not carry the ATR at entry,
+        # we use the worst case: the trade loss itself.
+        # For winners the position was the same as at the entry risk.
 
-        # Konservative Approximation: Stop-Distanz = 3% (typisch für BTC 8h)
-        # Das ist der ~3×ATR / price Wert.
-        stop_distance = 0.03  # wird unten pro Asset angepasst
+        # Conservative approximation: stop distance = 3% (typical for BTC 8h),
+        # i.e. the ~3×ATR / price value.
+        stop_distance = 0.03  # adjusted per asset below
         if "_stop_dist" in t:
             stop_distance = t["_stop_dist"]
 
-        # Position sizing: riskiere genau risk_per_trade des aktuellen Equity
-        position_frac = min(risk_per_trade / stop_distance, 1.0)  # nie > 100%
+        # Position sizing: risk exactly risk_per_trade of current equity
+        position_frac = min(risk_per_trade / stop_distance, 1.0)  # never > 100%
 
-        # Tatsächlicher P&L
+        # actual P&L
         pnl = position_frac * trade_return * equity
         equity += pnl
 
@@ -105,7 +105,7 @@ def fixed_risk_equity(trades: pd.DataFrame, df: pd.DataFrame,
         # Funded-Checks
         if dd <= -max_dd_limit:
             return _result(results, equity_curve, account, equity,
-                           "FAIL", f"Max-DD {dd:.2%} am {day}", daily_pnl)
+                           "FAIL", f"Max DD {dd:.2%} on {day}", daily_pnl)
 
     # Daily loss check
     worst_day = min(daily_pnl.values()) if daily_pnl else 0
@@ -113,10 +113,10 @@ def fixed_risk_equity(trades: pd.DataFrame, df: pd.DataFrame,
     # Check if we hit profit target
     total_return = (equity - account) / account
     if total_return >= 0.05:  # 5% target
-        reason = f"PASS — Profit-Target 5% erreicht ({total_return:.1%})"
+        reason = f"PASS — 5% profit target reached ({total_return:.1%})"
         passed = True
     elif total_return > 0:
-        reason = f"OFFEN — positiv ({total_return:.1%}), aber unter 5% Target"
+        reason = f"OPEN — positive ({total_return:.1%}) but below the 5% target"
         passed = False
     else:
         reason = f"FAIL — negativ ({total_return:.1%})"
@@ -181,7 +181,7 @@ def run_funded_sim(strat_name, symbol, tf, segment="train",
     if segment == "validation":
         trades = trades[trades["entry_time"] >= seg_start].copy()
 
-    # Stop-Distanz pro Trade berechnen (ATR zum Entry-Zeitpunkt)
+    # stop distance per trade (ATR at the entry time)
     atr_series = atr_ind(seg_df, int(params.get("atr_window", 14)))
     sl_mult = float(params.get("sl_atr", 3.0))
     stop_dists = []
@@ -192,7 +192,7 @@ def run_funded_sim(strat_name, symbol, tf, segment="train",
             entry_price = t["entry_price"]
             sd = (sl_mult * atr_val / entry_price) if entry_price > 0 else 0.03
         else:
-            # Nächster verfügbarer ATR-Wert
+            # next available ATR value
             idx = atr_series.index.get_indexer([entry_t], method="ffill")[0]
             if idx >= 0:
                 atr_val = atr_series.iloc[idx]
@@ -213,35 +213,35 @@ def run_funded_sim(strat_name, symbol, tf, segment="train",
 
 def main():
     configs = [
-        # Strategie, Symbol, Timeframe
+        # strategy, symbol, timeframe
         ("pa_tp_bear_slope", "BTCUSDT", "8h"),
         ("pa_tp_bear_slope", "BTCUSDT", "4h"),
         ("pa_tp_bear_slope", "SOLUSDT", "8h"),
-        # Basis long-only zum Vergleich
+        # long-only base for comparison
         ("pa_trend_pocket", "BTCUSDT", "8h"),
     ]
 
     L = []
-    L.append("# Funded-Account-Simulation — Fixed-Risk 1% pro Trade")
+    L.append("# Funded-account simulation: fixed risk of 1% per trade")
     L.append("")
-    L.append("_Keine Strategieänderung — nur realistische Positionsgröße. "
-             "Jeder Trade riskiert genau 1% des Kontos (Position = 1% / Stop-Distanz). "
+    L.append("_No strategy change, only a realistic position size. "
+             "Every trade risks exactly 1% of the account (position = 1% / stop distance). "
              "Breakout 5k: 5% Profit-Target, 6% Max-DD, 4% Daily-Loss._")
     L.append("")
-    L.append("## Warum das den Unterschied macht")
+    L.append("## Why this makes the difference")
     L.append("")
-    L.append("Der bisherige Backtest rechnet mit 100% Position — unrealistisch. ")
-    L.append("Bei einem 3×ATR-Stop (ca. 4-9% Stop-Distanz) und 1% Risiko pro Trade ")
-    L.append("setzt man nur ~11-25% des Kontos ein. Verluste sind auf ~1% gedeckelt, ")
-    L.append("Gewinne skalieren mit dem CRV (~6-7× = 6-7% Gewinn pro Winner).")
+    L.append("The earlier backtest assumed a 100% position, which is unrealistic. ")
+    L.append("With a 3×ATR stop (about 4-9% stop distance) and 1% risk per trade ")
+    L.append("only ~11-25% of the account is deployed. Losses are capped at ~1%, ")
+    L.append("wins scale with the reward-to-risk (~6-7× = 6-7% gain per winner).")
     L.append("")
 
     for seg_label in ["Train", "Validation"]:
         seg = seg_label.lower()
         L.append(f"## {seg_label}-Segment")
         L.append("")
-        L.append("| Strategie | Markt | TF | Trades | WR | Ø Verlust | Max Verlust | "
-                 "Ø Gewinn | Rendite | Max-DD | Ergebnis |")
+        L.append("| Strategy | Market | TF | Trades | WR | Avg loss | Max loss | "
+                 "Avg win | Return | Max DD | Outcome |")
         L.append("|---|---|---|---|---|---|---|---|---|---|---|")
 
         for strat_name, symbol, tf in configs:
@@ -262,12 +262,12 @@ def main():
                 print(f"{outcome}: {ret} (DD {dd}), {r['n_trades']} trades, "
                       f"Ø loss {avg_loss}, max loss {max_loss}")
 
-                # Detaillierte Trades für den besten Kandidaten
+                # detailed trades for the best candidate
                 if strat_name == "pa_tp_bear_slope" and symbol == "BTCUSDT" and tf == "8h":
                     L.append("")
                     L.append(f"### Trade-Details ({seg_label}, BTC 8h Bear-Slope)")
                     L.append("")
-                    L.append("| # | Entry | Seite | Stop-Dist | Pos-% | Trade-Ret | Konto-Ret | Equity | DD |")
+                    L.append("| # | Entry | Side | Stop dist | Pos % | Trade ret | Account ret | Equity | DD |")
                     L.append("|---|---|---|---|---|---|---|---|---|")
                     for i, t in enumerate(r["trades"][:15], 1):  # erste 15
                         L.append(f"| {i} | {pd.Timestamp(t['entry_time']).strftime('%Y-%m-%d')} | "
@@ -290,19 +290,19 @@ def main():
 
         L.append("")
 
-    L.append("## Ehrliche Einordnung")
+    L.append("## Honest assessment")
     L.append("")
-    L.append("### Was Fixed-Risk-Sizing ändert")
-    L.append("- Jeder Verlust ≤ ~1% des Kontos (statt 2-5% bei Vollposition)")
-    L.append("- Max-DD hängt von der Losing-Streak ab, nicht vom Roh-DD der Strategie")
-    L.append("- Gewinne skalieren: bei CRV 6.7 und 1% Risiko → ~6.7% Gewinn pro Winner")
-    L.append("- Aber: 22% Trefferquote = ~4 von 5 Trades verlieren → häufige 1%-Verluste")
+    L.append("### What fixed-risk sizing changes")
+    L.append("- Every loss ≤ ~1% of the account (instead of 2-5% with a full position)")
+    L.append("- Max drawdown depends on the losing streak, not on the strategy's raw drawdown")
+    L.append("- Wins scale: at a reward-to-risk of 6.7 and 1% risk → ~6.7% gain per winner")
+    L.append("- But: a 22% hit rate means ~4 of 5 trades lose → frequent 1% losses")
     L.append("")
-    L.append("### Funded-Account-Realität")
-    L.append("- Mit 22% WR: Prob(6 Verluste in Folge) = 0.78⁶ = 22.5% → das WIRD passieren")
-    L.append("- 6 × 1% = 6% → genau am DD-Limit")
-    L.append("- Braucht mindestens EINEN großen Winner in den ersten 10-15 Trades")
-    L.append("- Das ist möglich aber nicht sicher — ehrlich kalkuliert, kein Versprechen")
+    L.append("### Funded-account reality")
+    L.append("- At 22% WR: P(6 losses in a row) = 0.78⁶ = 22.5% → that WILL happen")
+    L.append("- 6 × 1% = 6% → exactly at the DD limit")
+    L.append("- Needs at least ONE large winner within the first 10-15 trades")
+    L.append("- Possible but not certain: an honest calculation, not a promise")
     L.append("")
 
     DOC.write_text("\n".join(L), encoding="utf-8")

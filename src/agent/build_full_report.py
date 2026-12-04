@@ -1,5 +1,5 @@
-"""Vollständiger Projekt-Report (docs/index.html) — die ganze Reise, alle Tests,
-alle Trades zusammengefasst, finale Strategie am echten Chart mit Trade-Markern.
+"""Full project report (docs/index.html): the whole journey, all tests,
+all trades summarised, the final strategy on a real chart with trade markers.
 
     python -m src.agent.build_full_report
 """
@@ -23,8 +23,8 @@ P = {"swing": 12, "ema_fast": 20, "sr_tol": 0.015, "poc_tol": 0.02,
 MAJORS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "ADAUSDT",
           "LINKUSDT", "AVAXUSDT"]
 WINDOWS = [
-    ("2021-02-01", "2021-05-02", "2021 Bull"), ("2022-05-01", "2022-07-30", "2022 Bär"),
-    ("2023-03-01", "2023-05-30", "2023 Erhol."),
+    ("2021-02-01", "2021-05-02", "2021 bull"), ("2022-05-01", "2022-07-30", "2022 bear"),
+    ("2023-03-01", "2023-05-30", "2023 Recov."),
     ("2024-01-10", "2024-04-08", "Q1 24"), ("2024-04-09", "2024-07-07", "Q2 24"),
     ("2024-07-08", "2024-10-06", "Q3 24"), ("2024-10-07", "2025-01-05", "Q4 24"),
     ("2025-01-06", "2025-04-05", "Q1 25"), ("2025-04-06", "2025-07-04", "Q2 25"),
@@ -81,7 +81,7 @@ def main():
     npass = sum(r["out"] == "PASS" for _, r in results)
     nfail = sum(r["out"] == "FAIL" for _, r in results)
 
-    # Alle-Trades-Statistik
+    # statistics over all trades
     rmult = allt["r_multiple"]
     wins = allt[allt["trade_ret"] > 0]; loss = allt[allt["trade_ret"] <= 0]
     bins = [-99, -0.5, 0.5, 1.5, 2.5, 99]
@@ -95,7 +95,7 @@ def main():
              "avg_loss_r": round(float(loss["r_multiple"].mean()), 2),
              "best": round(float(rmult.max()), 1), "worst": round(float(rmult.min()), 1)}
 
-    # Preis-Chart mit Trade-Markern
+    # price chart with trade markers
     cdf = fetch_ohlcv(CHART_SYM, "4h", start="2020-10-01")
     cdf = cdf.loc[CHART_FROM:CHART_TO]
     idx = list(cdf.index)
@@ -111,7 +111,7 @@ def main():
         except ValueError:
             continue
         win = t.trade_ret > 0
-        raw = t.trade_ret + 0.003   # Kosten zurückrechnen
+        raw = t.trade_ret + 0.003   # add the costs back
         exit_px = t.entry_px * (1 + raw) if t.side == "Long" else t.entry_px / (1 + raw)
         ent.append({"x": ei, "y": round(t.entry_px, 1), "side": t.side, "win": win})
         ext.append({"x": xi, "y": round(exit_px, 1), "win": win})
@@ -122,21 +122,21 @@ def main():
                     "outcomes": [r["out"] for _, r in results], "dd": [r["dd"] for _, r in results]},
         "summary": {"pass": npass, "fail": nfail, "open": len(results) - npass - nfail},
         "tf": {"labels": ["15m", "1h", "4h", "8h", "12h"], "pass": [1, 2, 5, 2, 0]},
-        "journey": {"labels": ["smc_final", "sk_confluence", "+ DD-Wächter"], "pass": [4, 5, 5], "fail": [4, 3, 0]},
+        "journey": {"labels": ["smc_final", "sk_confluence", "+ DD guard"], "pass": [4, 5, 5], "fail": [4, 3, 0]},
         "stats": stats, "hist": hist,
-        "histLabels": ["≤−0,5R (Stop)", "−0,5–0,5", "0,5–1,5", "1,5–2,5", ">2,5R (Ziel)"],
+        "histLabels": ["≤−0.5R (stop)", "−0.5–0.5", "0.5–1.5", "1.5–2.5", ">2.5R (target)"],
         "perCoin": per_coin,
         "chart": {"labels": labels, "price": price, "entries": ent, "exits": ext,
                   "sym": CHART_SYM},
     }
     print(f"{npass} PASS/{nfail} FAIL · {stats['n']} Trades · Chart {len(ent)} Trades")
     DOC.write_text(HTML.replace("__DATA__", json.dumps(data)), encoding="utf-8")
-    print("geschrieben:", DOC)
+    print("written:", DOC)
 
 
-HTML = r"""<!doctype html><html lang="de"><head><meta charset="utf-8">
+HTML = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KI-Krypto-Trading — Die ganze Reise</title>
+<title>AI crypto trading: the whole journey</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <style>
 :root{--bg:#0f1117;--card:#171a23;--fg:#e6e8ee;--mut:#9aa0ae;--acc:#4ea1ff;--ok:#38c172;--bad:#e3342f;--warn:#f6c343;--br:#262a36}
@@ -158,88 +158,88 @@ th{color:var(--mut)}.pass{color:var(--ok)}.fail{color:var(--bad)}.open{color:var
 .foot{color:var(--mut);font-size:13px;margin-top:36px;border-top:1px solid var(--br);padding-top:14px}
 </style></head><body><div class="wrap">
 
-<h1>Kann ein KI-Agent profitabel Krypto traden?</h1>
-<p class="sub">Zwei-monatige Research-Fallstudie · Elias (Konzeption, Domänenwissen) & Claude (Implementierung, Backtesting) · Juli 2026</p>
-<p class="lead">Ehrliche Frage, ehrliche Antwort: Über ~15 Strategie-Iterationen und ein strenges Anti-Overfitting-Regelwerk suchen wir nicht den schönsten Backtest, sondern einen <b>robusten</b> Edge — geprüft am realen Prop-Firm-Regelwerk (Breakout 5k: +5% Ziel, −6% Max-Drawdown, −4% Tagesverlust).</p>
+<h1>Can an AI agent trade crypto profitably?</h1>
+<p class="sub">Two-month research case study · Elias (concept, domain knowledge) & Claude (implementation, backtesting) · July 2026</p>
+<p class="lead">An honest question with an honest answer: across ~15 strategy iterations and a strict anti-overfitting rulebook, we look not for the prettiest backtest but for a <b>robust</b> edge, tested against real prop-firm rules (5k challenge: +5% target, −6% max drawdown, −4% daily loss).</p>
 
 <div class="grid">
-<div class="kpi"><div class="v" id="k_pass"></div><div class="l">Funded bestanden (13 Fenster, 2021–26)</div></div>
-<div class="kpi"><div class="v" style="color:var(--ok)" id="k_fail"></div><div class="l">Konto-Blowups über 5 Jahre</div></div>
-<div class="kpi"><div class="v" id="k_tr"></div><div class="l">geprüfte Trades gesamt</div></div>
-<div class="kpi"><div class="v" id="k_wr"></div><div class="l">Trefferquote · CRV fix 3:1</div></div>
+<div class="kpi"><div class="v" id="k_pass"></div><div class="l">Funded passes (13 windows, 2021–26)</div></div>
+<div class="kpi"><div class="v" style="color:var(--ok)" id="k_fail"></div><div class="l">account blow-ups over 5 years</div></div>
+<div class="kpi"><div class="v" id="k_tr"></div><div class="l">trades tested in total</div></div>
+<div class="kpi"><div class="v" id="k_wr"></div><div class="l">Hit rate · fixed R:R 3:1</div></div>
 </div>
 
-<h2>1 · Die Reise — von Lehrbuch-Baselines zur gehärteten Strategie</h2>
-<p class="sub">Der wissenschaftliche Wert liegt im Prozess: jede Iteration wurde ehrlich falsifiziert. Menschliche Intuition lieferte die Hypothesen, der Agent die Disziplin und Buchhaltung.</p>
+<h2>1 · The journey: from textbook baselines to a hardened strategy</h2>
+<p class="sub">The scientific value is in the process: every iteration was honestly falsified. Human intuition supplied the hypotheses, the agent the discipline and bookkeeping.</p>
 <div class="tl">
-<div class="step"><span class="pill">Batch 1</span> <b>Lehrbuch-Baselines</b> (EMA-Cross, RSI, Bollinger, Donchian). <div class="r">→ Alle abgelehnt. Ohne Risikomanagement −60 bis −95% Drawdown.</div></div>
-<div class="step"><span class="pill">Batch 2–4</span> <b>TrendPocket</b> (D/W-EMA-Trend + ATR-Trailing-Stop). <div class="r">→ Erster Validation-Pass (+93% OOS). Risikomanagement als Profitabilitäts-Hebel erkannt.</div></div>
-<div class="step"><span class="pill">Holdout</span> <b>Der ehrliche Schock.</b> <div class="r">→ Auf ungesehenen Daten nur break-even. Backtest-Edge überlebt nicht. Methodik funktioniert: sie fängt die Selbsttäuschung.</div></div>
-<div class="step"><span class="pill">SK & SMC</span> <b>Fibonacci-Sequenzen & Smart-Money-Concepts</b> (Order Blocks, Fair Value Gaps, Liquidity Sweeps). <div class="r">→ Höhere Trefferquote durch enge strukturelle Stops. Bester Ansatz — aber ein Engine-Bug unterschätzte Verluste um bis zu 10×.</div></div>
-<div class="step"><span class="pill">Bug-Fix</span> <b>Menschliche Plausibilitätsprüfung entlarvt Fehler.</b> <div class="r">→ „4 Trades dürfen bei 0,25% Risiko keine 5,6% verlieren." Stimmt. Neue Engine setzt den Stop hart durch → Verluste auf 1R gedeckelt.</div></div>
-<div class="step"><span class="pill">Confluence</span> <b>Score über 4 Faktoren</b> (Fib Golden Pocket + Multi-TF-EMAs + Support/Resistance + Volume-POC). <div class="r">→ Nur optimale Setups (Korrelation mehrerer Faktoren). Besser als alles davor.</div></div>
-<div class="step"><span class="pill">DD-Wächter</span> <b>Der Durchbruch fürs Funded-Konto.</b> <div class="r">→ Bei −4% keine neuen Trades. Verwandelt alle Blowups in Survivals — ohne einen Pass zu verlieren. 0% Blowup.</div></div>
+<div class="step"><span class="pill">Batch 1</span> <b>Textbook baselines</b> (EMA cross, RSI, Bollinger, Donchian). <div class="r">→ All rejected. Without risk management −60 to −95% drawdown.</div></div>
+<div class="step"><span class="pill">Batch 2–4</span> <b>TrendPocket</b> (daily/weekly EMA trend + ATR trailing stop). <div class="r">→ First validation pass (+93% out of sample). Risk management identified as the lever for profitability.</div></div>
+<div class="step"><span class="pill">Holdout</span> <b>The honest shock.</b> <div class="r">→ Only break-even on unseen data. The backtest edge does not survive. The method works: it catches the self-deception.</div></div>
+<div class="step"><span class="pill">SK & SMC</span> <b>Fibonacci sequences & smart-money concepts</b> (order blocks, fair value gaps, liquidity sweeps). <div class="r">→ Higher hit rate thanks to tight structural stops. Best approach so far, but an engine bug underestimated losses by up to 10×.</div></div>
+<div class="step"><span class="pill">Bug fix</span> <b>A human sanity check exposes the error.</b> <div class="r">→ "4 trades at 0.25% risk cannot lose 5.6%." Correct. The new engine hard-enforces the stop → losses capped at 1R.</div></div>
+<div class="step"><span class="pill">Confluence</span> <b>A score over 4 factors</b> (Fib golden pocket + multi-timeframe EMAs + support/resistance + volume POC). <div class="r">→ Only the best setups (several factors lining up). Better than anything before.</div></div>
+<div class="step"><span class="pill">DD guard</span> <b>The breakthrough for the funded account.</b> <div class="r">→ No new trades at −4%. Turns every blow-up into a survival without losing a single pass. 0% blow-ups.</div></div>
 </div>
 
-<h2>2 · Die finale Strategie</h2>
+<h2>2 · The final strategy</h2>
 <div class="card"><table>
-<tr><th>Baustein</th><th>Regel</th></tr>
-<tr><td>Richtung (Bias)</td><td>Multi-Timeframe-EMAs (1h/4h/Tag/Woche) — nur mit dem übergeordneten Trend</td></tr>
-<tr><td>Regime-Filter</td><td>Efficiency Ratio — in trendlosen Phasen kein Trade</td></tr>
-<tr><td>Entry (Confluence)</td><td>Score ≥ 2 aus: Fib Golden Pocket · S/R-Level · EMA-Stack · Volume-POC</td></tr>
-<tr><td>Stop-Loss</td><td>2× ATR (weit genug → kosteneffizient), hart durchgesetzt</td></tr>
-<tr><td>Ziel</td><td>festes 3:1 Chance-Risiko-Verhältnis</td></tr>
-<tr><td>Risiko</td><td>0,25% Konto pro Trade · Timeframe 4h · 8–17 Coins</td></tr>
-<tr><td>Schutz</td><td>Tages-Verlust-Stopp −3% · Portfolio-DD-Wächter −4%</td></tr>
+<tr><th>Component</th><th>Rule</th></tr>
+<tr><td>Direction (bias)</td><td>Multi-timeframe EMAs (1h/4h/day/week): only with the higher-timeframe trend</td></tr>
+<tr><td>Regime filter</td><td>Efficiency ratio: no trades in trendless phases</td></tr>
+<tr><td>Entry (confluence)</td><td>Score ≥ 2 out of: Fib golden pocket · S/R level · EMA stack · volume POC</td></tr>
+<tr><td>Stop loss</td><td>2× ATR (wide enough to be cost-efficient), hard-enforced</td></tr>
+<tr><td>Target</td><td>fixed 3:1 reward-to-risk</td></tr>
+<tr><td>Risk</td><td>0.25% of the account per trade · 4h timeframe · 8–17 coins</td></tr>
+<tr><td>Protection</td><td>daily loss stop −3% · portfolio drawdown guard −4%</td></tr>
 </table></div>
 
 <h3 id="chartTitle"></h3>
-<p class="sub">Echter Preis-Verlauf mit den tatsächlichen Signalen der Strategie. ▲ = Entry (grün Long / rot Short), ● = Exit (grün Gewinn / rot Verlust).</p>
+<p class="sub">Real price history with the strategy's actual signals. ▲ = entry (green long / red short), ● = exit (green win / red loss).</p>
 <div class="card tall"><canvas id="c_price"></canvas></div>
 
-<h2>3 · Track-Record — 13 unabhängige 90-Tage-Fenster</h2>
-<p class="sub">Über alle Marktphasen: 2021-Bull, 2022-Bär (LUNA), 2023-Erholung, 2024–26. Grün = bestanden, Gelb = Survival, Rot = Blowup.</p>
+<h2>3 · Track record: 13 independent 90-day windows</h2>
+<p class="sub">Across all market phases: 2021 bull, 2022 bear (LUNA), 2023 recovery, 2024–26. Green = passed, yellow = survived, red = blow-up.</p>
 <div class="card"><canvas id="c_windows"></canvas></div>
 <div class="grid" style="grid-template-columns:1fr 1fr">
 <div class="card"><canvas id="c_donut" style="max-height:260px"></canvas></div>
-<div class="card" style="overflow:auto"><table id="tbl"><thead><tr><th>Fenster</th><th>Rendite</th><th>Max-DD</th><th>Ergebnis</th></tr></thead><tbody></tbody></table></div>
+<div class="card" style="overflow:auto"><table id="tbl"><thead><tr><th>Window</th><th>Return</th><th>Max DD</th><th>Outcome</th></tr></thead><tbody></tbody></table></div>
 </div>
 
-<h2>4 · Alle Trades — zusammengefasst</h2>
+<h2>4 · All trades, summarised</h2>
 <div class="grid">
-<div class="kpi"><div class="v" id="s_n"></div><div class="l">Trades gesamt (2021–26)</div></div>
-<div class="kpi"><div class="v" id="s_wr"></div><div class="l">Trefferquote</div></div>
-<div class="kpi"><div class="v" style="color:var(--ok)" id="s_win"></div><div class="l">Ø Gewinner (R)</div></div>
-<div class="kpi"><div class="v" style="color:var(--bad)" id="s_loss"></div><div class="l">Ø Verlierer (R)</div></div>
+<div class="kpi"><div class="v" id="s_n"></div><div class="l">Total trades (2021–26)</div></div>
+<div class="kpi"><div class="v" id="s_wr"></div><div class="l">Hit rate</div></div>
+<div class="kpi"><div class="v" style="color:var(--ok)" id="s_win"></div><div class="l">Avg winner (R)</div></div>
+<div class="kpi"><div class="v" style="color:var(--bad)" id="s_loss"></div><div class="l">Avg loser (R)</div></div>
 </div>
-<p class="sub">Verteilung der Ergebnisse in R-Vielfachen (R = riskiertes Kapital). Das Profil: viele kleine Verlierer (−1R), wenige große Gewinner (+3R) — „cut losses, run winners".</p>
+<p class="sub">Distribution of results in R multiples (R = capital at risk). The profile: many small losers (−1R), few large winners (+3R): "cut losses, run winners".</p>
 <div class="card"><canvas id="c_hist"></canvas></div>
-<div class="card" style="overflow:auto"><table id="coins"><thead><tr><th>Coin</th><th>Trades</th><th>Trefferquote</th><th>Ø R</th></tr></thead><tbody></tbody></table></div>
+<div class="card" style="overflow:auto"><table id="coins"><thead><tr><th>Coin</th><th>Trades</th><th>Hit rate</th><th>Avg R</th></tr></thead><tbody></tbody></table></div>
 
-<h2>5 · Warum 4h? & Die Evolution</h2>
+<h2>5 · Why 4h? & the evolution</h2>
 <div class="grid" style="grid-template-columns:1fr 1fr">
 <div class="card"><canvas id="c_tf"></canvas></div>
 <div class="card"><canvas id="c_journey"></canvas></div>
 </div>
 
-<h2>6 · Ehrliches Fazit</h2>
-<div class="note">Ein <b>universeller</b> Edge wurde nicht gefunden — Backtest-Vorteile schrumpfen out-of-sample. Aber mit sauberem Risikomodell existiert ein enger, krypto-spezifischer Edge, der die Funded-Challenge in ~54% der Starts besteht und <b>über 5 Jahre und alle Regime nie das Konto sprengt</b>. Mit Prop-Firm-Retries real handhabbar — kein Selbstläufer.</div>
-<p class="sub"><b>Der eigentliche Ertrag:</b> Ein disziplinierter Agent hat sich über ~15 Iterationen nicht selbst betrogen — gescheiterte Hypothesen ehrlich falsifiziert, einen die Ergebnisse verfälschenden Bug aufgedeckt, und die Grenze zwischen <i>überleben</i> und <i>bestehen</i> präzise vermessen.</p>
-<p class="sub"><b>Grenzen:</b> ~46% der Starts erreichen +5% nicht in 90 Tagen (Survivals). Nur Krypto (auf Indizes/Forex/Rohstoffen kein Edge). Der finale Test läuft jetzt live als Forward-Paper.</p>
+<h2>6 · Honest conclusion</h2>
+<div class="note">A <b>universal</b> edge was not found: backtest advantages shrink out of sample. But with a clean risk model there is a narrow, crypto-specific edge that passes the funded challenge in ~54% of starts and <b>never blows up the account over 5 years and all regimes</b>. Manageable in practice with prop-firm retries, but not a sure thing.</div>
+<p class="sub"><b>The real outcome:</b> over ~15 iterations a disciplined agent did not fool itself: it honestly falsified failed hypotheses, uncovered a bug that distorted the results, and measured precisely where <i>surviving</i> ends and <i>passing</i> begins.</p>
+<p class="sub"><b>Limits:</b> ~46% of starts do not reach +5% within 90 days (survivals). Crypto only (no edge on indices/forex/commodities). The final test ran live as forward paper trading.</p>
 
-<p class="foot">Alle Zahlen live aus der Engine (managed_sim, harter Stop) berechnet — nichts abgetippt. Strategie eingefroren, keine Nachoptimierung. Als PDF speichern: Browser → Drucken → Als PDF.</p>
+<p class="foot">All figures computed live from the engine (managed_sim, hard stop); nothing typed in by hand. Strategy frozen, no re-optimisation. To save as PDF: browser → print → save as PDF.</p>
 </div>
 <script>
 const D=__DATA__;const gr={grid:{color:'#262a36'},ticks:{color:'#9aa0ae'}};
 const oc=o=>o==='PASS'?'#38c172':o==='FAIL'?'#e3342f':'#f6c343';
 k_pass.textContent=D.summary.pass+' / 13';k_fail.textContent=D.summary.fail;
-k_tr.textContent=D.stats.n.toLocaleString('de');k_wr.textContent=D.stats.wr+'%';
-s_n.textContent=D.stats.n.toLocaleString('de');s_wr.textContent=D.stats.wr+'%';
+k_tr.textContent=D.stats.n.toLocaleString('en');k_wr.textContent=D.stats.wr+'%';
+s_n.textContent=D.stats.n.toLocaleString('en');s_wr.textContent=D.stats.wr+'%';
 s_win.textContent='+'+D.stats.avg_win_r+'R';s_loss.textContent=D.stats.avg_loss_r+'R';
-chartTitle.textContent='Die Strategie am Chart — '+D.chart.sym+' 4h (Q4 2024)';
+chartTitle.textContent='The strategy on the chart: '+D.chart.sym+' 4h (Q4 2024)';
 
 new Chart(c_price,{data:{labels:D.chart.labels,datasets:[
- {type:'line',label:'Kurs',data:D.chart.price,borderColor:'#4ea1ff',borderWidth:1.4,pointRadius:0,tension:.15},
+ {type:'line',label:'Price',data:D.chart.price,borderColor:'#4ea1ff',borderWidth:1.4,pointRadius:0,tension:.15},
  {type:'scatter',label:'Entry',data:D.chart.entries,pointStyle:'triangle',radius:9,
   backgroundColor:D.chart.entries.map(e=>e.side==='Long'?'#38c172':'#e3342f'),borderColor:'#fff',borderWidth:1},
  {type:'scatter',label:'Exit',data:D.chart.exits,pointStyle:'circle',radius:6,
@@ -250,11 +250,11 @@ new Chart(c_price,{data:{labels:D.chart.labels,datasets:[
  y:{...gr,title:{display:true,text:'BTC $',color:'#9aa0ae'}}}}});
 
 new Chart(c_windows,{type:'bar',data:{labels:D.windows.labels,datasets:[{data:D.windows.returns,backgroundColor:D.windows.outcomes.map(oc)}]},
- options:{maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>D.windows.outcomes[c.dataIndex]+' · '+c.raw+'% · DD '+D.windows.dd[c.dataIndex]+'%'}}},scales:{x:gr,y:{...gr,title:{display:true,text:'Rendite %',color:'#9aa0ae'}}}}});
-new Chart(c_donut,{type:'doughnut',data:{labels:['Bestanden','Survival','Blowup'],datasets:[{data:[D.summary.pass,D.summary.open,D.summary.fail],backgroundColor:['#38c172','#f6c343','#e3342f']}]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{labels:{color:'#e6e8ee'}}}}});
-new Chart(c_hist,{type:'bar',data:{labels:D.histLabels,datasets:[{data:D.hist,backgroundColor:D.histLabels.map((l,i)=>i<2?'#e3342f':i===2?'#f6c343':'#38c172')}]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{x:gr,y:{...gr,title:{display:true,text:'Anzahl Trades',color:'#9aa0ae'}}}}});
-new Chart(c_tf,{type:'bar',data:{labels:D.tf.labels,datasets:[{label:'PASS / 10',data:D.tf.pass,backgroundColor:D.tf.labels.map(t=>t==='4h'?'#4ea1ff':'#3a4152')}]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},title:{display:true,text:'Timeframe-Vergleich (Pass/10)',color:'#9aa0ae'}},scales:{x:gr,y:{...gr,suggestedMax:6}}}});
-new Chart(c_journey,{type:'bar',data:{labels:D.journey.labels,datasets:[{label:'Bestanden',data:D.journey.pass,backgroundColor:'#38c172'},{label:'Blowup',data:D.journey.fail,backgroundColor:'#e3342f'}]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{labels:{color:'#e6e8ee'}},title:{display:true,text:'Evolution (Pass vs Blowup)',color:'#9aa0ae'}},scales:{x:gr,y:gr}}});
+ options:{maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>D.windows.outcomes[c.dataIndex]+' · '+c.raw+'% · DD '+D.windows.dd[c.dataIndex]+'%'}}},scales:{x:gr,y:{...gr,title:{display:true,text:'Return %',color:'#9aa0ae'}}}}});
+new Chart(c_donut,{type:'doughnut',data:{labels:['Passed','Survival','Blowup'],datasets:[{data:[D.summary.pass,D.summary.open,D.summary.fail],backgroundColor:['#38c172','#f6c343','#e3342f']}]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{labels:{color:'#e6e8ee'}}}}});
+new Chart(c_hist,{type:'bar',data:{labels:D.histLabels,datasets:[{data:D.hist,backgroundColor:D.histLabels.map((l,i)=>i<2?'#e3342f':i===2?'#f6c343':'#38c172')}]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{x:gr,y:{...gr,title:{display:true,text:'Number of trades',color:'#9aa0ae'}}}}});
+new Chart(c_tf,{type:'bar',data:{labels:D.tf.labels,datasets:[{label:'PASS / 10',data:D.tf.pass,backgroundColor:D.tf.labels.map(t=>t==='4h'?'#4ea1ff':'#3a4152')}]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},title:{display:true,text:'Timeframe comparison (Pass/10)',color:'#9aa0ae'}},scales:{x:gr,y:{...gr,suggestedMax:6}}}});
+new Chart(c_journey,{type:'bar',data:{labels:D.journey.labels,datasets:[{label:'Passed',data:D.journey.pass,backgroundColor:'#38c172'},{label:'Blowup',data:D.journey.fail,backgroundColor:'#e3342f'}]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{labels:{color:'#e6e8ee'}},title:{display:true,text:'Evolution (Pass vs Blowup)',color:'#9aa0ae'}},scales:{x:gr,y:gr}}});
 const tb=document.querySelector('#tbl tbody');D.windows.labels.forEach((l,i)=>{const o=D.windows.outcomes[i];tb.insertAdjacentHTML('beforeend',`<tr><td>${l}</td><td>${D.windows.returns[i]}%</td><td>${D.windows.dd[i]}%</td><td class="${o.toLowerCase()}">${o}</td></tr>`)});
 const cb=document.querySelector('#coins tbody');D.perCoin.forEach(c=>cb.insertAdjacentHTML('beforeend',`<tr><td>${c.sym}</td><td>${c.n}</td><td>${c.wr}%</td><td>${c.avgR}</td></tr>`));
 </script></body></html>"""

@@ -1,19 +1,19 @@
-"""Donchian-Channel-Breakout — "Turtle Trading" System 1 (adaptiert).
+"""Donchian channel breakout: "Turtle Trading" system 1 (adapted).
 
-Quelle (publiziert): Richard Dennis / William Eckhardt, Turtle-Regeln
-(offengelegt von Curtis Faith, "Way of the Turtle", 2007; Original-Regeln
-frei verfuegbar als "The Original Turtle Trading Rules").
+Source (published): Richard Dennis / William Eckhardt, the Turtle rules
+(disclosed by Curtis Faith, "Way of the Turtle", 2007; the original rules
+are freely available as "The Original Turtle Trading Rules").
 
-Logik (auf das Lab-Framework uebertragen):
-- Entry Long : Close bricht ueber das N-Perioden-Hoch (Donchian oben)
-- Entry Short: Close bricht unter das N-Perioden-Tief (Donchian unten)
-- Stop      : 2 * ATR ("2N" der Turtles)
-- Target    : 2:1 auf den Stop (Turtles nutzten Trailing-Exits; hier
-              framework-konform harter Target + Bias-Exit vs. EMA)
-- Bias-Exit : Close kreuzt EMA(50) gegen die Position
+Logic (mapped onto the lab framework):
+- Entry long : close breaks above the N-period high (upper Donchian)
+- Entry short: close breaks below the N-period low (lower Donchian)
+- Stop      : 2 * ATR (the Turtles' "2N")
+- Target    : 2:1 on the stop (the Turtles used trailing exits; here a
+              framework-compatible hard target + bias exit vs. EMA)
+- Bias exit : close crosses EMA(50) against the position
 
-Klassisches Trendfolge-System: geringe Trefferquote, positive Schiefe —
-lebt von wenigen grossen Gewinnern. Erwartung auf Krypto/4h ungetestet.
+Classic trend-following system: low hit rate, positive skew; it lives
+off a few large winners. Expectation on crypto/4h untested.
 """
 import time
 from pathlib import Path
@@ -61,11 +61,11 @@ def _atr(df, window):
 def signals(df, p):
     close = df["close"]
     n = int(p["channel"])
-    upper = df["high"].rolling(n).max().shift(1)     # Kanal OHNE aktuelles Candle
+    upper = df["high"].rolling(n).max().shift(1)     # channel WITHOUT the current candle
     lower = df["low"].rolling(n).min().shift(1)
     long_e = (close > upper).fillna(False)
     short_e = (close < lower).fillna(False)
-    # nur der ERSTE Breakout-Balken, nicht jeder Balken oberhalb des Kanals
+    # only the FIRST breakout bar, not every bar above the channel
     long_e = long_e & ~long_e.shift(1, fill_value=False)
     short_e = short_e & ~short_e.shift(1, fill_value=False)
     a = _atr(df, int(p["atr_window"]))

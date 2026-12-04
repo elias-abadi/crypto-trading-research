@@ -1,17 +1,17 @@
-"""Familie: Smart Money Concepts (SMC) — strukturelle Zonen-Entries.
+"""Family: Smart Money Concepts (SMC) — structural zone entries.
 
-Adressiert die Kern-Schwäche aller bisherigen Strategien: das ENTRY-Timing.
-Statt Indikator-Crossings (EMA-Reclaim, EMA-Cross) nutzen diese Strategien
-echte Marktstruktur-Zonen als Entry:
+Addresses the core weakness of all previous strategies: ENTRY timing.
+Instead of indicator crossings (EMA reclaim, EMA cross) these strategies
+use real market-structure zones as entries:
 
-- Order Blocks: institutionelle Zonen, bestätigt durch Struktur-Brüche
-- Fair Value Gaps: Angebots-/Nachfrage-Imbalancen (3-Kerzen-Lücken)
-- Liquidity Sweeps: Stop-Hunting/Fake-Breakouts an Vor-Extremen
+- Order blocks: institutional zones, confirmed by structure breaks
+- Fair value gaps: supply/demand imbalances (3-candle gaps)
+- Liquidity sweeps: stop hunting/fake breakouts at prior extremes
 
-Alle Strategien teilen:
-- HTF-Bias: Weekly-EMA (bewährt aus dem gesamten Projekt)
-- Strukturelle Stops: eng, am Invalidierungspunkt (nicht ATR-basiert)
-- Optionaler Chop-Filter (Efficiency Ratio, Lehre aus Failure Analysis)
+All strategies share:
+- HTF bias: weekly EMA (proven across the whole project)
+- Structural stops: tight, at the invalidation point (not ATR-based)
+- Optional chop filter (efficiency ratio, lesson from the failure analysis)
 """
 import numpy as np
 import pandas as pd
@@ -23,23 +23,23 @@ from src.strategies.indicators import (
 
 
 class SmcOrderBlockTrend(Strategy):
-    """Order Block + HTF-Trend: Entry an institutionellen Zonen im Trend.
+    """Order block + HTF trend: entry at institutional zones in the trend.
 
-    Der Order Block (letzte Gegenkerze vor einem Struktur-Bruch) markiert
-    eine Zone, wo institutionelle Orders lagen. Der Kurs kehrt dorthin zurück,
-    weil dort Nachfrage/Angebot sitzt.
+    The order block (last opposite candle before a structure break) marks
+    a zone where institutional orders sat. Price returns there
+    because demand/supply sits there.
 
-    Stop: knapp hinter dem OB (strukturell, eng).
-    Exit: R:R via Engine (sl_stop/tp_stop) ODER Bias-Verlust.
+    Stop: just beyond the OB (structural, tight).
+    Exit: R:R via the engine (sl_stop/tp_stop) OR loss of the bias.
     """
     name = "smc_ob_trend"
     family = "smc"
     param_grid = {
         "weekly_span": [20],
-        "swing_lb": [15, 25],       # Lookback für Struktur-Bruch
-        "max_age": [40, 80],        # Max. Bars bis OB-Rückkehr
-        "rr": [2.5, 3.5],           # Risk-Reward-Verhältnis
-        "er_min": [0.0, 0.3],       # Chop-Filter (0 = aus)
+        "swing_lb": [15, 25],       # lookback for the structure break
+        "max_age": [40, 80],        # max bars until the OB return
+        "rr": [2.5, 3.5],           # reward-to-risk ratio
+        "er_min": [0.0, 0.3],       # chop filter (0 = off)
     }
 
     def signals(self, df: pd.DataFrame, p: dict) -> Signals:
@@ -63,7 +63,7 @@ class SmcOrderBlockTrend(Strategy):
             long_e = long_e & trending
             short_e = short_e & trending
 
-        # Strukturelle Stops → sl_stop/tp_stop als Bruchteile
+        # structural stops → sl_stop/tp_stop as fractions
         sl_frac = pd.Series(np.nan, index=df.index)
         tp_frac = pd.Series(np.nan, index=df.index)
         rr = float(p["rr"])
@@ -82,7 +82,7 @@ class SmcOrderBlockTrend(Strategy):
             sl_frac[mask_s] = stop_dist_s[mask_s]
             tp_frac[mask_s] = (stop_dist_s * rr)[mask_s]
 
-        # Bias-Verlust als Sicherheitsnetz-Exit
+        # loss of the bias as a safety-net exit
         long_exit = close < wema
         short_exit = close > wema
 
@@ -93,19 +93,19 @@ class SmcOrderBlockTrend(Strategy):
 
 
 class SmcFvgFill(Strategy):
-    """Fair Value Gap Fill + Trend: Entry wenn der Markt eine Imbalance füllt.
+    """Fair value gap fill + trend: entry when the market fills an imbalance.
 
-    Eine FVG (3-Kerzen-Lücke) zeigt, wo der Markt zu schnell gelaufen ist.
-    Wenn er in die Lücke zurückkehrt ("füllt"), handelt man in Richtung der
-    ursprünglichen Bewegung — der Markt bestätigt die Richtung.
+    An FVG (3-candle gap) shows where the market moved too fast.
+    When it returns into the gap ("fills" it), trade in the direction of the
+    original move; the market confirms the direction.
 
-    Stop: hinter der FVG-Grenze (strukturell).
+    Stop: beyond the FVG boundary (structural).
     """
     name = "smc_fvg_fill"
     family = "smc"
     param_grid = {
         "weekly_span": [20],
-        "max_age": [40, 80],        # Max. Bars bis FVG gefüllt
+        "max_age": [40, 80],        # max bars until the FVG is filled
         "rr": [2.0, 3.0],           # Risk-Reward
         "er_min": [0.0, 0.3],       # Chop-Filter
     }
@@ -154,22 +154,22 @@ class SmcFvgFill(Strategy):
 
 
 class SmcSweepReclaim(Strategy):
-    """Liquidity Sweep + Reclaim: Entry nach Stop-Hunting an Vor-Extremen.
+    """Liquidity sweep + reclaim: entry after stop hunting at prior extremes.
 
-    VERBESSERUNG vs. Batch 7 SweepReclaim (gescheitert, Sharpe 0.02):
-    - ALT: kein Wick-Qualitäts-Filter → zu viel Noise
-    - NEU: Docht muss ≥ min_wick_atr × ATR über das Extrem ragen
-    - NEU: HTF-Bias (Weekly-EMA) filtert Gegentrend-Sweeps
-    - NEU: Struktureller Stop (knapp hinter dem Sweep-Docht, SEHR eng)
+    IMPROVEMENT vs. batch 7 SweepReclaim (failed, Sharpe 0.02):
+    - OLD: no wick quality filter → too much noise
+    - NEW: the wick must reach ≥ min_wick_atr × ATR beyond the extreme
+    - NEW: HTF bias (weekly EMA) filters counter-trend sweeps
+    - NEW: structural stop (just beyond the sweep wick, VERY tight)
 
-    Der enge Stop ist der Schlüssel: kleines 1R → großes R:R bei Erfolg.
+    The tight stop is the key: a small 1R → a large R:R on success.
     """
     name = "smc_sweep_reclaim"
     family = "smc"
     param_grid = {
         "weekly_span": [20],
-        "lookback": [15, 25],           # Bars für Vor-Extrem
-        "min_wick_atr": [0.3, 0.7],     # Sweep-Qualität
+        "lookback": [15, 25],           # bars for the prior extreme
+        "min_wick_atr": [0.3, 0.7],     # sweep quality
         "rr": [2.5, 4.0],              # Risk-Reward
         "er_min": [0.0, 0.3],           # Chop-Filter
     }
@@ -219,14 +219,14 @@ class SmcSweepReclaim(Strategy):
 
 
 class SmcConfluence(Strategy):
-    """Confluence: Entry NUR wenn ≥2 der 3 SMC-Muster gleichzeitig vorliegen.
+    """Confluence: entry ONLY when ≥2 of the 3 SMC patterns occur at once.
 
-    Die stärkste Erkenntnis des Projekts (Batch 2): Confluence mehrerer
-    Signale schlägt Einzelsignale. Hier: OB + FVG + Sweep — mindestens
-    2 müssen gleichzeitig feuern.
+    The strongest finding of the project (batch 2): confluence of several
+    signals beats single signals. Here: OB + FVG + sweep, at least
+    2 must fire at the same time.
 
-    Höchste Selektivität, geringste Frequenz, aber (Hypothese) höchste
-    Trefferquote.
+    Highest selectivity, lowest frequency, but (hypothesis) the highest
+    hit rate.
     """
     name = "smc_confluence"
     family = "smc"
@@ -247,7 +247,7 @@ class SmcConfluence(Strategy):
         bias_long = close > wema
         bias_short = close < wema
 
-        # Alle 3 SMC-Muster erkennen
+        # detect all 3 SMC patterns
         ob_l, ob_s, ob_sl_l, ob_sl_s = detect_order_blocks(
             df, int(p["swing_lb"]), int(p["ob_max_age"]))
         fvg_l, fvg_s, fvg_sl_l, fvg_sl_s = detect_fvg(
@@ -255,7 +255,7 @@ class SmcConfluence(Strategy):
         sw_l, sw_s, sw_sl_l, sw_sl_s = detect_sweep(
             df, int(p["sweep_lb"]), float(p["min_wick_atr"]))
 
-        # Confluence-Zählung
+        # confluence count
         min_sig = int(p["min_signals"])
         long_count = ob_l.astype(int) + fvg_l.astype(int) + sw_l.astype(int)
         short_count = ob_s.astype(int) + fvg_s.astype(int) + sw_s.astype(int)
@@ -263,12 +263,12 @@ class SmcConfluence(Strategy):
         long_e = (long_count >= min_sig) & bias_long
         short_e = (short_count >= min_sig) & bias_short
 
-        # Stop: engster verfügbarer struktureller Stop
+        # stop: tightest available structural stop
         sl_frac = pd.Series(np.nan, index=df.index)
         tp_frac = pd.Series(np.nan, index=df.index)
         rr = float(p["rr"])
 
-        # Long: besten (engsten) Stop aus verfügbaren SMC-Stops nehmen
+        # long: take the best (tightest) stop of the available SMC stops
         for sl_source in [ob_sl_l, fvg_sl_l, sw_sl_l]:
             mask = long_e & sl_source.notna() & sl_frac.isna()
             if mask.any():
@@ -293,32 +293,32 @@ class SmcConfluence(Strategy):
 
 
 # ---------------------------------------------------------------------------
-# HYBRID-STRATEGIEN: SMC-Entries + bewährte TrendPocket-Logik
+# HYBRID STRATEGIES: SMC entries + proven TrendPocket logic
 # ---------------------------------------------------------------------------
-# Die Kern-Idee: die bestehende TrendPocket hat gutes Risikomanagement
-# (ATR-Trailing, Weekly+200d-Regime-Gate, Bear-Slope-Shorts), aber schwaches
-# Entry-Timing (EMA-Reclaim). Die SMC-Strategien haben strukturelle Entries
-# (OB/FVG/Sweep), aber nutzen nur einfachen Weekly-EMA-Bias.
+# The core idea: the existing TrendPocket has good risk management
+# (ATR trailing, weekly+200d regime gate, bear-slope shorts) but weak
+# entry timing (EMA reclaim). The SMC strategies have structural entries
+# (OB/FVG/sweep) but only use a simple weekly EMA bias.
 #
-# Die Hybride kombinieren das Beste aus beiden:
-# - BIAS: TrendPocket-Regime (Weekly-EMA + 200d-SMA + Bear-Slope für Shorts)
-# - ENTRY: SMC-Zonen (OB/FVG/Sweep) statt EMA-Reclaim
-# - RISIKO: ATR-Trailing-Stop (bewährt) ODER struktureller Stop (neu)
+# The hybrids combine the best of both:
+# - BIAS: TrendPocket regime (weekly EMA + 200d SMA + bear slope for shorts)
+# - ENTRY: SMC zones (OB/FVG/sweep) instead of the EMA reclaim
+# - RISK: ATR trailing stop (proven) OR structural stop (new)
 # ---------------------------------------------------------------------------
 
 from src.strategies.indicators import bear_confirmed
 
 
 class HybridSmcTrendPocket(Strategy):
-    """TrendPocket-Bias + SMC-Entry (OB oder Sweep) + ATR-Trailing.
+    """TrendPocket bias + SMC entry (OB or sweep) + ATR trailing.
 
-    Das ist der direkte Vergleich: gleicher Rahmen wie die bewährte
-    TrendPocket, aber statt 'Kurs reclaimed Daily-EMA' wird an
-    einer Order-Block- oder Sweep-Zone eingestiegen.
+    This is the direct comparison: same frame as the proven
+    TrendPocket, but instead of 'price reclaims the daily EMA' the entry
+    is at an order-block or sweep zone.
 
-    Long:  close > Weekly-EMA UND close > 200d → OB/Sweep-Entry
-    Short: Bear-Slope bestätigt → OB/Sweep-Entry
-    Stop:  ATR-Trailing (bewährt, 3×ATR)
+    Long:  close > weekly EMA AND close > 200d → OB/sweep entry
+    Short: bear slope confirmed → OB/sweep entry
+    Stop:  ATR trailing (proven, 3×ATR)
     """
     name = "hybrid_smc_tp"
     family = "smc"
@@ -342,17 +342,17 @@ class HybridSmcTrendPocket(Strategy):
         sma = daily_close.rolling(int(p["regime_sma"])).mean().shift(1)
         sma = sma.reindex(df.index, method="ffill")
 
-        # Regime: identisch zu TrendPocket
+        # regime: identical to TrendPocket
         macro_up = (close > wema) & (close > sma)
 
-        # SMC-Entries: OB + Sweep (die stärksten Einzel-Muster)
+        # SMC entries: OB + sweep (the strongest single patterns)
         ob_l, ob_s, _, _ = detect_order_blocks(df, int(p["swing_lb"]))
         sw_l, sw_s, _, _ = detect_sweep(
             df, int(p["sweep_lb"]), float(p["min_wick_atr"]))
 
-        # Long: SMC-Entry im Bull-Regime
+        # long: SMC entry in the bull regime
         entries = macro_up & (ob_l | sw_l)
-        exits = close < dema  # Trend-Invalidierung (wie TrendPocket)
+        exits = close < dema  # trend invalidation (as in TrendPocket)
 
         # Short: Bear-Slope-Gate + SMC-Entry
         bear = bear_confirmed(df, int(p["weekly_span"]),
@@ -361,7 +361,7 @@ class HybridSmcTrendPocket(Strategy):
         short_entries = bear & (ob_s | sw_s)
         short_exits = close > dema
 
-        # ATR-Trailing-Stop über die Engine (wie TrendPocket)
+        # ATR trailing stop via the engine (as in TrendPocket)
         return Signals(
             entries=entries.fillna(False), exits=exits.fillna(False),
             short_entries=short_entries.fillna(False),
@@ -369,11 +369,11 @@ class HybridSmcTrendPocket(Strategy):
 
 
 class HybridSmcFvgTrend(Strategy):
-    """TrendPocket-Bias + FVG-Fill-Entry + ATR-Trailing.
+    """TrendPocket bias + FVG fill entry + ATR trailing.
 
-    Fair Value Gaps als Entry-Timing: der Markt hat eine Lücke hinterlassen
-    (zu schnell gelaufen), kehrt zurück → Entry in Trendrichtung.
-    Kombiniert mit dem bewährten TrendPocket-Regime-Gate.
+    Fair value gaps as entry timing: the market left a gap
+    (moved too fast) and returns → entry in the trend direction.
+    Combined with the proven TrendPocket regime gate.
     """
     name = "hybrid_fvg_tp"
     family = "smc"
@@ -415,14 +415,14 @@ class HybridSmcFvgTrend(Strategy):
 
 
 class HybridSmcAll(Strategy):
-    """TrendPocket-Bias + ALLE SMC-Muster (OB|FVG|Sweep) + Chop-Filter.
+    """TrendPocket bias + ALL SMC patterns (OB|FVG|sweep) + chop filter.
 
-    Die maximale Kombination: jeder der 3 SMC-Entry-Typen feuert einen
-    Trade, ABER nur im richtigen Regime (TrendPocket-Gates) UND nur bei
-    ausreichender Trendstärke (Chop-Filter aus der Failure-Analysis).
+    The maximal combination: each of the 3 SMC entry types fires a
+    trade, BUT only in the right regime (TrendPocket gates) AND only with
+    sufficient trend strength (chop filter from the failure analysis).
 
-    Hypothese: mehr Entry-Gelegenheiten (Frequenz!) bei gleichem
-    Risikomanagement. Der Chop-Filter kappt die falschen Entries.
+    Hypothesis: more entry opportunities (frequency!) with the same
+    risk management. The chop filter cuts the wrong entries.
     """
     name = "hybrid_smc_all"
     family = "smc"
@@ -450,7 +450,7 @@ class HybridSmcAll(Strategy):
 
         macro_up = (close > wema) & (close > sma)
 
-        # Alle 3 SMC-Muster
+        # all 3 SMC patterns
         ob_l, ob_s, _, _ = detect_order_blocks(df, int(p["swing_lb"]))
         fvg_l, fvg_s, _, _ = detect_fvg(df, int(p["fvg_max_age"]))
         sw_l, sw_s, _, _ = detect_sweep(
@@ -479,33 +479,33 @@ class HybridSmcAll(Strategy):
 
 
 # ---------------------------------------------------------------------------
-# "BEST-OF" — Kombination der staerksten Elemente aus ALLEN Tests
+# "BEST-OF": combination of the strongest elements from ALL tests
 # ---------------------------------------------------------------------------
-# Was funktioniert hat (aus 90d Multi-Coin + Discovery):
-#   + Confluence (>=2 SMC) → 4/6 positiv, DD -0.5% (BESTER Fund)
-#   + FVG allein → aktiv, XRP +24%, ETH +10.8% (aber DD zu hoch)
-#   + Weekly-EMA als leichter Bias (nicht 200d Gate → das blockt alles!)
-#   + Strukturelle Stops (eng, hinter OB/FVG/Docht)
-#   + Chop-Filter ER ≥ 0.3 (reduziert Noise-Trades)
+# What worked (from the 90d multi-coin run + discovery):
+#   + Confluence (>=2 SMC) → 4/6 positive, DD -0.5% (BEST finding)
+#   + FVG alone → active, XRP +24%, ETH +10.8% (but DD too high)
+#   + Weekly EMA as a light bias (not the 200d gate → that blocks everything!)
+#   + Structural stops (tight, beyond OB/FVG/wick)
+#   + Chop filter ER ≥ 0.3 (reduces noise trades)
 #
-# Was NICHT funktioniert hat:
-#   - 200d + Weekly-EMA Regime-Gate → 0 Trades im Baermarkt
-#   - OB oder Sweep ALLEIN → zu wenig Edge
-#   - Kein Chop-Filter → falsche Entries in Seitwaertsphasen
+# What did NOT work:
+#   - 200d + weekly EMA regime gate → 0 trades in the bear market
+#   - OB or sweep ALONE → too little edge
+#   - No chop filter → wrong entries in sideways phases
 # ---------------------------------------------------------------------------
 
 from src.strategies.indicators import atr, ema
 
 
 class SmcBestOf(Strategy):
-    """Best-of-Everything: leichter Bias + SMC-Entry + Chop-Filter + BE-Stop.
+    """Best of everything: light bias + SMC entry + chop filter + BE stop.
 
-    Kombiniert:
-    - BIAS: nur Weekly-EMA (NICHT 200d → wir haben gesehen das blockt alles)
-    - ENTRY: jeder SMC-Typ (OB | FVG | Sweep), mindestens 1 Signal
-    - FILTER: Efficiency Ratio >= er_min (Chop-Filter)
-    - STOP: strukturell (hinter dem SMC-Level) + TP bei R:R
-    - SHORTS: erlaubt unter Weekly-EMA (kein Bear-Slope-Gate noetig)
+    Combines:
+    - BIAS: weekly EMA only (NOT the 200d → we saw that it blocks everything)
+    - ENTRY: any SMC type (OB | FVG | sweep), at least 1 signal
+    - FILTER: efficiency ratio >= er_min (chop filter)
+    - STOP: structural (beyond the SMC level) + TP at R:R
+    - SHORTS: allowed below the weekly EMA (no bear-slope gate needed)
     """
     name = "smc_bestof"
     family = "smc"
@@ -525,7 +525,7 @@ class SmcBestOf(Strategy):
         bias_long = close > wema
         bias_short = close < wema
 
-        # Alle 3 SMC-Muster
+        # all 3 SMC patterns
         ob_l, ob_s, ob_sl_l, ob_sl_s = detect_order_blocks(
             df, int(p["swing_lb"]))
         fvg_l, fvg_s, fvg_sl_l, fvg_sl_s = detect_fvg(
@@ -571,13 +571,13 @@ class SmcBestOf(Strategy):
 
 
 class SmcAdaptive(Strategy):
-    """Adaptiv: trending → 1 Signal reicht, choppy → braucht Confluence.
+    """Adaptive: trending → 1 signal is enough, choppy → needs confluence.
 
-    Die Kern-Erkenntnis: Confluence (>=2) hat den besten DD, aber zu
-    wenige Trades. Einzelsignale (FVG) haben viele Trades, aber zu viel DD.
+    The core finding: confluence (>=2) has the best DD but too
+    few trades. Single signals (FVG) have many trades but too much DD.
 
-    Loesung: im Trend (hoher ER) reicht 1 SMC-Signal, im Chop braucht
-    man >=2 Confluence. Das soll beides vereinen.
+    Solution: in a trend (high ER) 1 SMC signal is enough, in chop
+    >=2 confluence is required. This should combine both.
     """
     name = "smc_adaptive"
     family = "smc"
@@ -588,7 +588,7 @@ class SmcAdaptive(Strategy):
         "sweep_lb": [20],
         "min_wick_atr": [0.5],
         "rr": [2.5, 3.5],
-        "er_trend": [0.4],       # ab hier = Trend → 1 Signal reicht
+        "er_trend": [0.4],       # from here = trend → 1 signal is enough
         "er_chop": [0.2],        # darunter = Chop → braucht >=2
     }
 
@@ -651,15 +651,15 @@ class SmcAdaptive(Strategy):
 
 
 class SmcElite(Strategy):
-    """Elite: Confluence >=2, KEIN Regime-Gate, rein strukturell.
+    """Elite: confluence >=2, NO regime gate, purely structural.
 
-    Warum kein Regime-Gate? Weil:
-    - 200d-Gate → 0 Trades im Baermarkt (getestet, bewiesen)
-    - Weekly-EMA als Exit reicht (Sicherheitsnetz)
-    - Confluence >=2 IST schon der Filter (4/6 positiv im 90d-Test)
+    Why no regime gate? Because:
+    - 200d gate → 0 trades in the bear market (tested, proven)
+    - weekly EMA as an exit is enough (safety net)
+    - confluence >=2 already IS the filter (4/6 positive in the 90d test)
 
-    Das ist die puristischste Variante: nur Marktstruktur, keine
-    Indikatoren fuer den Entry. Shorts genauso wie Longs.
+    This is the purest variant: only market structure, no
+    indicators for the entry. Shorts exactly like longs.
     """
     name = "smc_elite"
     family = "smc"
@@ -709,7 +709,7 @@ class SmcElite(Strategy):
                 sl_frac[mask] = sd[mask]
                 tp_frac[mask] = (sd * rr)[mask]
 
-        # Weekly-EMA nur als Sicherheitsnetz-Exit, NICHT als Entry-Filter
+        # weekly EMA only as a safety-net exit, NOT as an entry filter
         return Signals(
             entries=long_e.fillna(False),
             exits=(close < wema).fillna(False),
@@ -719,40 +719,40 @@ class SmcElite(Strategy):
 
 
 # ---------------------------------------------------------------------------
-# FINALE STRATEGIE — eingefrorene Params, deploy-ready
+# FINAL STRATEGY: frozen params, deploy-ready
 # ---------------------------------------------------------------------------
-# Kombiniert die staerksten Elemente aus ALLEN Tests:
+# Combines the strongest elements from ALL tests:
 #
-# Von smc_adaptive (PF 2.53, hoechster):
-#   → ER-basierter Regime-Switch (Trend: 1 Signal, Chop: >=2)
-# Von smc_elite (Sharpe +1.42, konsistentester):
-#   → Confluence-Filter als Kern-Qualitaetsgate
-# Von smc_bestof (Ret +9.6%, hoechste Rendite):
-#   → Alle 3 SMC-Muster (OB+FVG+Sweep) als Entry-Pool
-# Von allen Tests:
-#   → Weekly-EMA als leichter Bias (NICHT 200d!)
-#   → Strukturelle Stops (eng, hinter SMC-Level)
-#   → 8h als primaerer Timeframe
+# From smc_adaptive (PF 2.53, highest):
+#   → ER-based regime switch (trend: 1 signal, chop: >=2)
+# From smc_elite (Sharpe +1.42, most consistent):
+#   → confluence filter as the core quality gate
+# From smc_bestof (ret +9.6%, highest return):
+#   → all 3 SMC patterns (OB+FVG+sweep) as the entry pool
+# From all tests:
+#   → weekly EMA as a light bias (NOT the 200d!)
+#   → structural stops (tight, beyond the SMC level)
+#   → 8h as the primary timeframe
 #
-# EINGEFRORENE PARAMS — nicht mehr optimieren!
+# FROZEN PARAMS: do not optimise any further!
 # ---------------------------------------------------------------------------
 
 class SmcFinal(Strategy):
-    """FINALE Strategie: Adaptive SMC-Confluence, eingefrorene Params.
+    """FINAL strategy: adaptive SMC confluence, frozen params.
 
-    Regelwerk:
-    1. BIAS: Weekly-EMA-20 → Long darueber, Short darunter
-    2. REGIME: ER(10) >= 0.4 = Trend, 0.2-0.4 = Chop, <0.2 = kein Trade
-    3. ENTRY (Trend): 1 SMC-Signal reicht (OB oder FVG oder Sweep)
-    4. ENTRY (Chop): mindestens 2 SMC-Signale gleichzeitig (Confluence)
-    5. STOP: strukturell, knapp hinter dem SMC-Level (OB/FVG/Docht)
-    6. TARGET: 3.5:1 R:R (fixes Take-Profit)
-    7. EXIT: Bias-Verlust (Close unter Weekly-EMA) als Sicherheitsnetz
+    Rules:
+    1. BIAS: weekly EMA-20 → long above, short below
+    2. REGIME: ER(10) >= 0.4 = trend, 0.2-0.4 = chop, <0.2 = no trade
+    3. ENTRY (trend): 1 SMC signal is enough (OB or FVG or sweep)
+    4. ENTRY (chop): at least 2 SMC signals at the same time (confluence)
+    5. STOP: structural, just beyond the SMC level (OB/FVG/wick)
+    6. TARGET: 3.5:1 R:R (fixed take-profit)
+    7. EXIT: loss of the bias (close below the weekly EMA) as a safety net
     """
     name = "smc_final"
     family = "smc"
 
-    # EINGEFRORENE Params — 1 Kombination, kein Grid mehr
+    # FROZEN params: 1 combination, no grid any more
     param_grid = {
         "weekly_span": [20],
         "swing_lb": [20],
@@ -770,7 +770,7 @@ class SmcFinal(Strategy):
         bias_long = close > wema
         bias_short = close < wema
 
-        # Alle 3 SMC-Muster erkennen
+        # detect all 3 SMC patterns
         ob_l, ob_s, ob_sl_l, ob_sl_s = detect_order_blocks(df, 20)
         fvg_l, fvg_s, fvg_sl_l, fvg_sl_s = detect_fvg(df, 40)
         sw_l, sw_s, sw_sl_l, sw_sl_s = detect_sweep(df, 20, 0.5)
@@ -779,11 +779,11 @@ class SmcFinal(Strategy):
         long_count = ob_l.astype(int) + fvg_l.astype(int) + sw_l.astype(int)
         short_count = ob_s.astype(int) + fvg_s.astype(int) + sw_s.astype(int)
 
-        # Regime-Erkennung
+        # regime detection
         er = efficiency_ratio(close, 10).shift(1)
         is_trend = er >= 0.4
         is_chop = (er >= 0.2) & (er < 0.4)
-        # ER < 0.2 = Dead Zone, kein Trade
+        # ER < 0.2 = dead zone, no trade
 
         # Adaptiver Entry
         long_e = bias_long & (
@@ -824,12 +824,12 @@ class SmcFinal(Strategy):
 
 
 class SmcVpoc(SmcFinal):
-    """smc_final + Volume-Profile-POC-Confluence (Elias' Input).
+    """smc_final + volume-profile POC confluence.
 
-    Zusätzliche Bedingung: Ein SMC-Setup wird NUR gehandelt, wenn der Kurs nahe
-    am POC (Point of Control = Preislevel mit dem meisten Volumen) liegt — also
-    an einem echten, volumen-bestätigten Support/Resistance. Ziel: Entry-Qualität
-    heben (weniger Fehlsignale in strukturell irrelevanten Zonen).
+    Additional condition: an SMC setup is traded ONLY when price is close
+    to the POC (point of control = price level with the most volume), i.e.
+    at a real, volume-confirmed support/resistance. Goal: raise entry
+    quality (fewer false signals in structurally irrelevant zones).
     """
     name = "smc_vpoc"
     family = "smc"
@@ -844,10 +844,10 @@ class SmcVpoc(SmcFinal):
         poc = volume_poc(df, int(p.get("poc_window", 120)), 24)
         near_poc = ((df["close"] - poc).abs() / df["close"] <= float(p.get("poc_tol", 0.02)))
         near_poc = near_poc.fillna(False)
-        # Entries nur bei POC-Confluence; Stops/Ziele/Exits unverändert
+        # entries only with POC confluence; stops/targets/exits unchanged
         entries = sig.entries & near_poc
         shorts = sig.short_entries & near_poc if sig.short_entries is not None else None
-        # sl/tp nur behalten, wo ein Entry bleibt
+        # keep sl/tp only where an entry remains
         sl = sig.sl_stop.where(entries | (shorts if shorts is not None else False))
         tp = sig.tp_stop.where(entries | (shorts if shorts is not None else False))
         return Signals(entries=entries, exits=sig.exits,
@@ -856,39 +856,39 @@ class SmcVpoc(SmcFinal):
 
 
 # ---------------------------------------------------------------------------
-# ELIAS-INPUT (2026-07): Exit-Mechanik + Struktur-/Equilibrium-Filter
+# TRADER INPUT (2026-07): exit mechanics + structure/equilibrium filters
 # ---------------------------------------------------------------------------
-# Drei ISOLIERTE Varianten von smc_final. Jede aendert GENAU EINE Sache
-# gegenueber smc_final, damit der Effekt sauber attribuierbar ist (A/B vs.
-# smc_final). NICHT bündeln — sonst steigt die DSR-Latte ohne Zurechenbarkeit.
+# Three ISOLATED variants of smc_final. Each changes EXACTLY ONE thing
+# relative to smc_final so that the effect can be attributed cleanly (A/B vs.
+# smc_final). Do NOT bundle them, or the DSR bar rises without attribution.
 # ---------------------------------------------------------------------------
 
 class SmcFinalTrail(SmcFinal):
-    """smc_final, aber Exit via Trailing-Stop statt fixem 3.5R-Target.
+    """smc_final, but exit via a trailing stop instead of the fixed 3.5R target.
 
-    Adressiert Elias' #1-Beobachtung: "Trades waren im Profit, liefen durch
-    zu hohe Targets in SL". Der strukturelle Stop wird nachgezogen (struct_trail),
-    sichert also Gewinne im Lauf ab. no_tp=True testet reines Trailing (kein
-    Fern-Target), no_tp=False = Trailing + 3.5R-Cap (was zuerst kommt).
+    Addresses the #1 observation from manual review: "trades were in profit, then
+    ran into the stop because targets were too far". The structural stop is trailed
+    (struct_trail), so gains are locked in during the run. no_tp=True tests pure
+    trailing (no distant target), no_tp=False = trailing + 3.5R cap (whichever comes first).
 
-    Entries/Stops IDENTISCH zu smc_final — nur die Exit-Mechanik aendert sich.
+    Entries/stops IDENTICAL to smc_final; only the exit mechanics change.
     """
     name = "smc_final_trail"
     family = "smc"
     param_grid = {**SmcFinal.param_grid,
                   "struct_trail": [True], "no_tp": [False, True]}
-    # signals() geerbt von SmcFinal — Trailing/no_tp greifen in der Engine.
+    # signals() inherited from SmcFinal; trailing/no_tp apply in the engine.
 
 
 class SmcStruct(SmcFinal):
-    """smc_final + Marktstruktur-Gate (Higher-High/Lower-Low).
+    """smc_final + market-structure gate (higher high/lower low).
 
-    Adressiert Elias' Punkt: "nicht shorten bei Higher Highs, auf Bestaetigung
-    der Trendwende warten". Nutzt confirmed_swings (kausale Zickzack-Struktur):
-      - Long  nur im Aufwaerts-Leg (letztes Tief vor letztem Hoch)
-      - Short nur im Abwaerts-Leg  (kein Short gegen eine HH-Struktur)
+    Addresses the point "do not short into higher highs, wait for confirmation
+    of the reversal". Uses confirmed_swings (causal zigzag structure):
+      - long only in an up-leg (last low before last high)
+      - short only in a down-leg (no short against an HH structure)
 
-    Nur der Entry wird zusaetzlich gefiltert; Stops/Ziele/Exits wie smc_final.
+    Only the entry is filtered additionally; stops/targets/exits as in smc_final.
     """
     name = "smc_struct"
     family = "smc"
@@ -900,8 +900,8 @@ class SmcStruct(SmcFinal):
         _, _, up_leg = confirmed_swings(
             df, int(p.get("swing_left", 5)), int(p.get("swing_right", 5)))
         up_leg = up_leg.fillna(False)
-        entries = sig.entries & up_leg            # Long nur mit der Struktur
-        shorts = sig.short_entries & (~up_leg)    # Short nur im Abwaerts-Leg
+        entries = sig.entries & up_leg            # long only with the structure
+        shorts = sig.short_entries & (~up_leg)    # short only in a down-leg
         keep = entries | shorts
         return Signals(entries=entries, exits=sig.exits,
                        short_entries=shorts, short_exits=sig.short_exits,
@@ -910,15 +910,15 @@ class SmcStruct(SmcFinal):
 
 
 class SmcEquilibrium(SmcFinal):
-    """smc_final + Equilibrium-Filter (Premium/Discount, 0.5-Fib).
+    """smc_final + equilibrium filter (premium/discount, 0.5 Fib).
 
-    Adressiert Elias' Punkt: Equilibrium = Mitte zwischen letztem bestaetigtem
-    Swing-Hoch und -Tief. Long nur im Discount (Kurs < EQ = "billig"), Short
-    nur im Premium (Kurs > EQ = "teuer"). Damit werden Longs NACH einem
-    massiven Impuls (Kurs schon tief im Premium) und Shorts nach einem
-    Abverkauf (tief im Discount) vermieden.
+    Equilibrium = middle between the last confirmed swing high and
+    swing low. Long only in discount (price < EQ = "cheap"), short
+    only in premium (price > EQ = "expensive"). This avoids longs AFTER a
+    massive impulse (price already deep in premium) and shorts after a
+    sell-off (deep in discount).
 
-    Nur der Entry wird gefiltert; Stops/Ziele/Exits wie smc_final.
+    Only the entry is filtered; stops/targets/exits as in smc_final.
     """
     name = "smc_equilibrium"
     family = "smc"
@@ -943,12 +943,12 @@ class SmcEquilibrium(SmcFinal):
 
 
 class SmcCombo(SmcFinal):
-    """smc_final + zuschaltbare Entry-Filter (Struktur + Equilibrium).
+    """smc_final + switchable entry filters (structure + equilibrium).
 
-    Ein Baustein fuer den Combo-Sweep: use_struct/use_equi als 0/1-Flags, damit
-     dieselbe Klasse alle 4 Entry-Kombinationen erzeugt. Die Exit-Verbesserungen
-    (BE / Teilverkauf / Trailing) kommen NICHT hier rein, sondern im managed
-    Simulator (simulate_managed) — Trennung Entry-Qualitaet vs. Trade-Management.
+    A building block for the combo sweep: use_struct/use_equi as 0/1 flags so
+    that the same class produces all 4 entry combinations. The exit improvements
+    (BE / partial close / trailing) do NOT go here but into the managed
+    simulator (simulate_managed): entry quality is kept apart from trade management.
     """
     name = "smc_combo"
     family = "smc"

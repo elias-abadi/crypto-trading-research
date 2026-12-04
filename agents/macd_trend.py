@@ -1,14 +1,14 @@
-"""MACD-Trendfolge — Gerald Appel.
+"""MACD trend following (Gerald Appel).
 
-Quelle (publiziert): Gerald Appel entwickelte den MACD in den 1970ern;
-Standardwerk "Technical Analysis: Power Tools for Active Investors" (2005).
-MACD(12,26,9)-Signalkreuzung ist DER Lehrbuch-Trendindikator.
+Source (published): Gerald Appel developed the MACD in the 1970s; standard
+reference "Technical Analysis: Power Tools for Active Investors" (2005).
+The MACD(12,26,9) signal crossover is THE textbook trend indicator.
 
-- Long : MACD-Linie kreuzt ueber Signal-Linie, Trendfilter Close > EMA(200)
-- Short: MACD kreuzt unter Signal, Close < EMA(200)
-- Stop 2*ATR, Target 2.5:1, Bias-Exit vs. EMA(50)
+- Long : MACD line crosses above the signal line, trend filter close > EMA(200)
+- Short: MACD crosses below the signal line, close < EMA(200)
+- Stop 2*ATR, target 2.5:1, bias exit vs. EMA(50)
 
-HINWEIS: bewusst KEIN simulate() — Standard-Exit-Engine des Labs.
+NOTE: deliberately NO simulate(); uses the lab's standard exit engine.
 """
 import numpy as np
 import pandas as pd

@@ -1,4 +1,4 @@
-"""OHLCV von Binance public API, gecacht als Parquet."""
+"""OHLCV from the Binance public API, cached as Parquet."""
 import time
 
 import pandas as pd
@@ -16,7 +16,7 @@ COLUMNS = ["open_time", "open", "high", "low", "close", "volume",
 
 def fetch_ohlcv(symbol: str, timeframe: str, start: str = "2021-01-01",
                 end: str | None = None, force: bool = False) -> pd.DataFrame:
-    """Lädt OHLCV, nutzt Parquet-Cache. Index: UTC open_time."""
+    """Load OHLCV with a Parquet cache. Index: UTC open_time."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file = CACHE_DIR / f"{symbol}_{timeframe}.parquet"
     if cache_file.exists() and not force:

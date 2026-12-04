@@ -1,12 +1,12 @@
-"""HOLDOUT-TEST — der einmalige, finale Beweis auf komplett ungesehenen Daten.
+"""HOLDOUT TEST: the one-time, final proof on completely unseen data.
 
-Öffnet den gesperrten Holdout GENAU EINMAL für vorab eingefrorene Kandidaten
-(Strategie + exakte Parameter aus dem Train-Walk-Forward, kein Re-Tuning).
-Erzeugt für jeden Trade eine vollständige Dokumentation im Funded-Modell:
-Entry, Size, Stop-Loss-Level, R:R, Rendite, Konto-Impact, laufende Equity.
+Opens the locked holdout EXACTLY ONCE for candidates frozen in advance
+(strategy + exact parameters from the train walk-forward, no re-tuning).
+Writes a complete record of every trade in the funded model:
+entry, size, stop-loss level, R:R, return, account impact, running equity.
 
-Regeln (Breakout 5k Step 1): 5% Target, 6% Max-DD, 4% Daily-Loss.
-Sizing: max 1% Risiko pro Trade, SL-Pflicht (ATR-Trailing).
+Rules (5k challenge, step 1): 5% target, 6% max drawdown, 4% daily loss.
+Sizing: max 1% risk per trade, stop-loss mandatory (ATR trailing).
 
     python -m src.agent.holdout
 """
@@ -27,18 +27,18 @@ ACCOUNT = 5000.0
 RISK_PCT = 0.01
 RULES = {"profit_target": 0.05, "max_dd": 0.06, "daily_loss": 0.04}
 
-# EINGEFRORENE Kandidaten (vor Holdout-Öffnung festgelegt). max_lev = Breakout-Limit.
+# FROZEN candidates (fixed before the holdout was opened). max_lev = prop-firm limit.
 FROZEN = [
-    ("pa_trend_pocket", "BTCUSDT", "8h", "PRIMÄR — long-only, sauber validiert", 5.0),
-    ("pa_tp_bear_slope", "BTCUSDT", "8h", "SEKUNDÄR — long+short (Validation kontaminiert)", 5.0),
+    ("pa_trend_pocket", "BTCUSDT", "8h", "PRIMARY — long-only, cleanly validated", 5.0),
+    ("pa_tp_bear_slope", "BTCUSDT", "8h", "SECONDARY — long+short (validation contaminated)", 5.0),
 ]
 
 
 def build_ledger(df_full, holdout_start, strat, params, tf, cfg, max_lev, risk_pct=RISK_PCT):
-    """Vollständiges Trade-Ledger im Fixed-Risk-Funded-Modell (Standard 1%).
+    """Complete trade ledger in the fixed-risk funded model (default 1%).
 
-    Stop-Distanz je Trade: strukturell aus den Signals (sig.sl_stop) falls
-    vorhanden (z.B. SK), sonst ATR-basiert. So stimmt Sizing/R:R für beide Typen.
+    Stop distance per trade: structural from the signals (sig.sl_stop) if
+    available (e.g. SK), otherwise ATR-based, so sizing/R:R is right for both types.
     """
     bt = run_backtest(df_full, strat, params, tf, cfg["costs"]["fees"], cfg["costs"]["slippage"])
     tr = bt["trades"].copy()
@@ -64,10 +64,10 @@ def build_ledger(df_full, holdout_start, strat, params, tf, cfg, max_lev, risk_p
             stop_px = t.entry_price * (1 - stop_frac)
         else:
             stop_px = t.entry_price * (1 + stop_frac)
-        pos_frac = min(risk_pct / stop_frac, max_lev)   # Positionsgröße (Anteil Konto)
-        trade_ret = float(t._6)                          # Preis-Rendite des Trades
+        pos_frac = min(risk_pct / stop_frac, max_lev)   # position size (share of account)
+        trade_ret = float(t._6)                          # price return of the trade
         r_multiple = trade_ret / stop_frac               # realisiertes R:R
-        acct_impact = pos_frac * trade_ret               # Konto-Impact
+        acct_impact = pos_frac * trade_ret               # account impact
         equity *= (1 + acct_impact)
         peak = max(peak, equity)
         rows.append({
@@ -82,24 +82,24 @@ def build_ledger(df_full, holdout_start, strat, params, tf, cfg, max_lev, risk_p
 
 
 def funded_challenge(ledger):
-    """Step-1-Simulation: Target vor Verstoß? Daily-Loss aus Tages-Summen."""
+    """Step-1 simulation: target before a violation? Daily loss from daily sums."""
     if ledger.empty:
-        return {"outcome": "KEINE TRADES", "reason": "—", "final": 0.0}
+        return {"outcome": "NO TRADES", "reason": "—", "final": 0.0}
     daily = ledger.groupby(ledger["exit_time"].dt.date)["acct_impact"].sum()
     equity, peak = 1.0, 1.0
     for day, day_ret in daily.items():
         if day_ret <= -RULES["daily_loss"]:
-            return {"outcome": "FAIL", "reason": f"Daily-Loss {day_ret:.2%} am {day}",
+            return {"outcome": "FAIL", "reason": f"daily loss {day_ret:.2%} on {day}",
                     "final": equity - 1}
         equity *= (1 + day_ret)
         if equity / peak - 1 <= -RULES["max_dd"]:
-            return {"outcome": "FAIL", "reason": f"Max-DD {equity/peak-1:.2%} am {day}",
+            return {"outcome": "FAIL", "reason": f"max DD {equity/peak-1:.2%} on {day}",
                     "final": equity - 1}
         peak = max(peak, equity)
         if equity - 1 >= RULES["profit_target"]:
-            return {"outcome": "PASS", "reason": f"Target {RULES['profit_target']:.0%} am {day}",
+            return {"outcome": "PASS", "reason": f"target {RULES['profit_target']:.0%} on {day}",
                     "final": equity - 1}
-    return {"outcome": "OFFEN", "reason": "Zeitraum endete vor Target/Verstoß",
+    return {"outcome": "OPEN", "reason": "period ended before target/violation",
             "final": equity - 1}
 
 
@@ -130,15 +130,15 @@ def main():
     runlog.log_holdout_access(conn, None,
         "FINALER Holdout-Test. Eingefrorene Kandidaten: "
         + "; ".join(f"{n} {s} {tf}" for n, s, tf, _, _ in FROZEN)
-        + ". Parameter aus Train-WFO, kein Re-Tuning.")
+        + ". Parameters from the train walk-forward, no re-tuning.")
     conn.close()
 
     L = []
-    L.append("# HOLDOUT-TEST — finaler Beweis auf ungesehenen Daten")
+    L.append("# HOLDOUT TEST: final proof on unseen data")
     L.append("")
-    L.append("> ⚠️ Der Holdout wurde hiermit EINMALIG geöffnet (auditiert in "
-             "`holdout_access`). Diese Kandidaten werden danach nicht mehr getunt — "
-             "das Ergebnis steht, egal wie es ausfällt.")
+    L.append("> ⚠️ The holdout has hereby been opened ONCE (audited in "
+             "`holdout_access`). These candidates are not tuned any further; "
+             "the result stands, however it turns out.")
     L.append("")
 
     results = []
@@ -147,12 +147,12 @@ def main():
         df_by[symbol] = df
         bounds = split_bounds(df, cfg["splits"]["train"], cfg["splits"]["validation"])
         holdout_start = bounds["holdout"][0]
-        # Frozen params aus Train (kein Holdout-Leak)
+        # frozen params from train (no holdout leak)
         train = get_segment(df, "train", cfg["splits"]["train"], cfg["splits"]["validation"])
         params = walk_forward(train, get_strategy(strat_name)(), tf,
                               cfg["walk_forward"]["train_days"], cfg["walk_forward"]["test_days"],
                               cfg["costs"]["fees"], cfg["costs"]["slippage"]).selected_params
-        # Holdout MIT Warmup öffnen (allow_holdout), Ledger nur ab holdout_start
+        # open the holdout WITH warm-up (allow_holdout), ledger only from holdout_start
         df_h = get_segment(df, "holdout", cfg["splits"]["train"], cfg["splits"]["validation"],
                            allow_holdout=True, warmup_days=260)
         ledger = build_ledger(df_h, holdout_start, get_strategy(strat_name)(), params,
@@ -163,46 +163,46 @@ def main():
         results.append((strat_name, symbol, tf, note, params, ledger, summ, chall,
                         holdout_start, bounds["holdout"][1]))
         print(f"{strat_name} {symbol} {tf}: {summ.get('n',0)} Trades, "
-              f"Rendite {summ.get('total',0):+.1%}, MaxDD {summ.get('max_dd',0):.1%} "
+              f"return {summ.get('total',0):+.1%}, MaxDD {summ.get('max_dd',0):.1%} "
               f"-> Challenge {chall['outcome']}")
 
-    L.append("## Basis dieses Tests")
+    L.append("## Basis of this test")
     L.append("")
     hs = results[0][8]
     he = results[0][9]
     L.append(f"- **Datenfenster:** {hs.date()} → {he.date()} (komplett ungesehen, "
-             f"weder Train noch Validation)")
-    L.append(f"- **Konto:** {ACCOUNT:,.0f} USD · **Risiko/Trade:** {RISK_PCT:.0%} (SL-Pflicht) · "
+             f"neither train nor validation)")
+    L.append(f"- **Account:** {ACCOUNT:,.0f} USD · **Risk/trade:** {RISK_PCT:.0%} (stop mandatory) · "
              f"**Regeln:** Target {RULES['profit_target']:.0%}, Max-DD {RULES['max_dd']:.0%}, "
              f"Daily-Loss {RULES['daily_loss']:.0%}")
-    L.append("- **Sizing:** Positionsgröße = 1%-Risiko ÷ Stop-Distanz. Stop = ATR-Trailing. "
-             "R:R = realisiertes Vielfaches des 1R-Anfangsrisikos.")
+    L.append("- **Sizing:** position size = 1% risk ÷ stop distance. Stop = ATR trailing. "
+             "R:R = realised multiple of the initial 1R risk.")
     L.append("")
 
-    L.append("## Zusammenfassung je Kandidat")
+    L.append("## Summary per candidate")
     L.append("")
-    L.append("| Kandidat | Rolle | Trades (L/S) | Treffer | Ø R:R | Rendite | Max-DD | Funded-Challenge |")
+    L.append("| Candidate | Role | Trades (L/S) | Hits | Avg R:R | Return | Max DD | Funded challenge |")
     L.append("|---|---|---|---|---|---|---|---|")
     for sn, sy, tf, note, p, led, s, ch, _, _ in results:
         if not s:
-            L.append(f"| `{sn}` {sy} {tf} | {note} | 0 | — | — | — | — | KEINE TRADES |")
+            L.append(f"| `{sn}` {sy} {tf} | {note} | 0 | — | — | — | — | NO TRADES |")
             continue
         L.append(f"| `{sn}` {sy} {tf} | {note} | {s['n']} ({s['longs']}/{s['shorts']}) | "
                  f"{s['wr']:.0%} | {s['avg_R']:+.2f} | {s['total']:+.1%} | {s['max_dd']:.1%} | "
                  f"**{ch['outcome']}** ({ch['reason']}) |")
     L.append("")
 
-    # Vollständiges Trade-Ledger je Kandidat
+    # complete trade ledger per candidate
     for sn, sy, tf, note, p, led, s, ch, _, _ in results:
         L.append(f"## Trade-Ledger — `{sn}` {sy} {tf}")
         L.append("")
         L.append(f"_Parameter (eingefroren): `{p}`_")
         L.append("")
         if led.empty:
-            L.append("_Keine Trades im Holdout-Zeitraum (Regime-Gate blieb geschlossen)._")
+            L.append("_No trades in the holdout period (the regime gate stayed closed)._")
             L.append("")
             continue
-        L.append("| # | Entry | Seite | Entry-Px | **Stop-Loss** | Stop-Dist | Size | Exit | Exit-Px | Trade-% | R:R | Konto-% | Equity |")
+        L.append("| # | Entry | Side | Entry px | **Stop loss** | Stop dist | Size | Exit | Exit px | Trade % | R:R | Account % | Equity |")
         L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for i, t in enumerate(led.itertuples(), 1):
             L.append(
@@ -212,8 +212,8 @@ def main():
                 f"{t.trade_ret:+.1%} | {t.r_multiple:+.1f}R | {t.acct_impact:+.2%} | "
                 f"{t.equity_usd:,.0f}$ |")
         L.append("")
-        L.append(f"Ø Gewinn {s['avg_win']:+.2%} · Ø Verlust {s['avg_loss']:+.2%} · "
-                 f"Endkapital {led['equity_usd'].iloc[-1]:,.0f}$ · Vollständig in "
+        L.append(f"Avg win {s['avg_win']:+.2%} · avg loss {s['avg_loss']:+.2%} · "
+                 f"final capital {led['equity_usd'].iloc[-1]:,.0f}$ · full ledger in "
                  f"`docs/holdout_trades_{sn}_{sy}_{tf}.csv`.")
         L.append("")
 

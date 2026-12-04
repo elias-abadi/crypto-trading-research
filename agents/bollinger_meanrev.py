@@ -1,15 +1,15 @@
-"""Bollinger-Band Mean-Reversion — John Bollinger.
+"""Bollinger Band mean reversion (John Bollinger).
 
-Quelle (publiziert): John Bollinger, "Bollinger on Bollinger Bands" (2001).
-Klassische Band-Rueckkehr-Logik, unzaehlige Open-Source-Repliken.
+Source (published): John Bollinger, "Bollinger on Bollinger Bands" (2001).
+Classic return-to-the-band logic with countless open-source replicas.
 
-- Long : Close faellt unter das untere Band (20, 2σ), Trendfilter Close > SMA(200)
-- Short: Close steigt ueber das obere Band, Close < SMA(200)
-- Stop 2*ATR, Target 1.5:1 — KEIN Bias-Exit (ewma = NaN):
-  Mean-Reversion exitet ueber Stop/Target, nicht ueber Trendlinien.
+- Long : close falls below the lower band (20, 2σ), trend filter close > SMA(200)
+- Short: close rises above the upper band, close < SMA(200)
+- Stop 2*ATR, target 1.5:1, NO bias exit (ewma = NaN):
+  mean reversion exits via stop/target, not via trend lines.
 
-HINWEIS: Diese Datei hat bewusst KEIN simulate() — das Lab haengt die
-Standard-Exit-Engine automatisch an (Demo fuer den lockeren Upload-Contract).
+NOTE: this file deliberately has NO simulate(); the lab attaches its
+standard exit engine automatically (demo of the loose upload contract).
 """
 import numpy as np
 import pandas as pd
@@ -37,7 +37,7 @@ def signals(df, p):
     upper = mid + float(p["bb_dev"]) * sd
     lower = mid - float(p["bb_dev"]) * sd
     trend = close.rolling(int(p["trend_sma"])).mean()
-    # nur der Kreuzungs-Balken (Close verlaesst das Band), nicht jeder Balken draussen
+    # only the crossing bar (close leaves the band), not every bar outside it
     below = close < lower
     above = close > upper
     long_e = (below & ~below.shift(1, fill_value=False) & (close > trend)).fillna(False)
@@ -48,5 +48,5 @@ def signals(df, p):
     slst = pd.Series(np.nan, df.index); tpst = pd.Series(np.nan, df.index)
     m = long_e | short_e
     slst[m] = sfrac[m]; tpst[m] = tfrac[m]
-    no_bias = pd.Series(np.nan, df.index)      # NaN-ewma = kein Bias-Exit
+    no_bias = pd.Series(np.nan, df.index)      # NaN ewma = no bias exit
     return long_e, short_e, slst, tpst, no_bias

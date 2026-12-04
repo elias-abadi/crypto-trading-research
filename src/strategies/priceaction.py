@@ -1,13 +1,13 @@
-"""Familie: Price-Action / Struktur (nicht nur Indikatoren).
+"""Family: price action / structure (not just indicators).
 
-Basiert auf Elias' Trading-Erfahrung:
-- Fibonacci Golden Pocket (Retracement-Zone 0.5–0.667 einer Swing-Bewegung)
-- Multi-Timeframe Daily/Weekly EMAs als übergeordneter Trendkontext
-- Confluence: beide kombiniert (Golden Pocket NUR im Trend des höheren TF)
+Based on discretionary trading experience:
+- Fibonacci golden pocket (retracement zone 0.5–0.667 of a swing move)
+- Multi-timeframe daily/weekly EMAs as the higher trend context
+- Confluence: both combined (golden pocket ONLY in the higher-TF trend)
 
-Die Fib-Logik nutzt echte Swing-Struktur (kausal bestätigte Pivots), keine
-gleitenden Durchschnitte — damit ist die Familie bewusst nicht rein
-indikatorbasiert.
+The Fib logic uses real swing structure (causally confirmed pivots), not
+moving averages, so this family is deliberately not purely
+indicator-based.
 """
 import pandas as pd
 
@@ -17,23 +17,23 @@ from src.strategies.indicators import (
 
 
 def _golden_pocket(df: pd.DataFrame, swing: int, fib_lo: float, fib_hi: float):
-    """Long/Short-Signale aus der Golden-Pocket-Retracement-Zone.
+    """Long/short signals from the golden-pocket retracement zone.
 
-    Aufwärts-Leg (Tief→Hoch): Long, wenn der Kurs in die Zone
-    [Hoch - fib_hi*Range, Hoch - fib_lo*Range] zurückläuft. Ziel = vorheriges
-    Hoch, Invalidierung unter dem Swing-Tief. Symmetrisch für Short.
+    Up-leg (low→high): long when price pulls back into the zone
+    [high - fib_hi*range, high - fib_lo*range]. Target = previous
+    high, invalidation below the swing low. Symmetric for shorts.
     """
     close = df["close"]
     sh, sl, up = confirmed_swings(df, swing, swing)
     rng = (sh - sl)
 
-    # Long: Retracement in die Pocket eines Aufwärts-Legs
+    # Long: retracement into the pocket of an up-leg
     lo_long = sh - fib_hi * rng
     hi_long = sh - fib_lo * rng
     long_zone = up & (close >= lo_long) & (close <= hi_long) & (rng > 0)
     long_exit = (close >= sh) | (close < sl)
 
-    # Short: Retracement in die Pocket eines Abwärts-Legs
+    # Short: retracement into the pocket of a down-leg
     down = ~up
     lo_short = sl + fib_lo * rng
     hi_short = sl + fib_hi * rng
@@ -44,7 +44,7 @@ def _golden_pocket(df: pd.DataFrame, swing: int, fib_lo: float, fib_hi: float):
 
 
 class FibGoldenPocket(Strategy):
-    """Reines Golden-Pocket-Setup auf Swing-Struktur."""
+    """Plain golden-pocket setup on swing structure."""
     name = "pa_fib_golden_pocket"
     family = "priceaction"
     param_grid = {
@@ -60,19 +60,19 @@ class FibGoldenPocket(Strategy):
 
 
 class FibGoldenPocketMS(Strategy):
-    """Multi-Scale Golden Pocket — robuster Fix für die Swing-Sensitivität.
+    """Multi-scale golden pocket: a robust fix for the swing sensitivity.
 
-    Statt EIN Swing-Fenster zu wählen (und damit vom Zufall dieses Fensters
-    abzuhängen), wird der Pocket über MEHRERE feste Swing-Größen gleichzeitig
-    erkannt: Entry, wenn der Kurs in der Golden-Pocket-Zone irgendeiner Skala
-    liegt; Exit/Ziel gegen die dominante (größte) Swing-Struktur. So trägt kein
-    einzelnes Fenster den Edge — der `swing`-Parameter ist bewusst KEIN
-    Grid-Parameter mehr, sondern ein festes Ensemble. Das ist der ehrliche Weg,
-    die Sensitivität zu senken, ohne den Prüf-Parameter wegzuschummeln.
+    Instead of picking ONE swing window (and depending on the luck of that
+    window), the pocket is detected over SEVERAL fixed swing sizes at once:
+    entry when price is in the golden-pocket zone of any scale;
+    exit/target against the dominant (largest) swing structure. No single
+    window carries the edge; the `swing` parameter is deliberately NOT a
+    grid parameter any more but a fixed ensemble. This is the honest way to
+    reduce sensitivity without cheating the tested parameter away.
     """
     name = "pa_fib_golden_pocket_ms"
     family = "priceaction"
-    scales = (5, 8, 13)  # feste Swing-Skalen (Fibonacci-nah), kein Grid
+    scales = (5, 8, 13)  # fixed swing scales (Fibonacci-like), no grid
     param_grid = {
         "fib_lo": [0.5],
         "fib_hi": [0.618, 0.667],
@@ -92,8 +92,8 @@ class FibGoldenPocketMS(Strategy):
 
 
 class MtfEmaTrend(Strategy):
-    """Daily/Weekly-EMA-Trendfolge: Long im Makro-Aufwärtstrend beim Reclaim
-    der Daily-EMA. Long-only (Krypto-Trend-Bias auf höheren Timeframes)."""
+    """Daily/weekly EMA trend following: long in a macro uptrend on a reclaim
+    of the daily EMA. Long-only (crypto trend bias on higher timeframes)."""
     name = "pa_mtf_ema_trend"
     family = "priceaction"
     param_grid = {
@@ -113,26 +113,26 @@ class MtfEmaTrend(Strategy):
 
 
 class TrendPocket(Strategy):
-    """Eigene Synthese (Claude) aus den zwei bisher tragfähigen Edges + Risk-Mgmt.
+    """Own synthesis (Claude) of the two edges that held up so far + risk management.
 
-    Idee — das Beste aus den funktionierenden Bereichen zusammengeführt:
-    - RICHTUNG: nur handeln IM Weekly-Trend (close > Weekly-EMA) — der robusteste
-      Fund des Projekts (D/W-EMA-Trendfolge war auf 8h/12h konsistent positiv).
-    - EINSTIEG: Reclaim der Daily-EMA im Aufwärtstrend (Kurs erobert die EMA
-      zurück) — der Mechanismus, der als `mtf_ema_trend` am besten abschnitt.
-    - RISIKO: ATR-TRAILING-Stop statt festem Take-Profit. Lehre aus V1: Ein fixes
-      TP schneidet die großen Trends ab — Trendfolge muss Gewinner laufen lassen.
-      Der Trailing-Stop cappt Verluste UND sichert Gewinne, ohne den Trend früh
-      zu beenden.
+    Idea: combine the best of what worked:
+    - DIRECTION: trade only WITH the weekly trend (close > weekly EMA), the most
+      robust finding of the project (D/W EMA trend following was consistently positive on 8h/12h).
+    - ENTRY: reclaim of the daily EMA in an uptrend (price recovers the EMA),
+      the mechanism that did best as `mtf_ema_trend`.
+    - RISK: ATR TRAILING stop instead of a fixed take-profit. Lesson from V1: a fixed
+      TP cuts off the big trends; trend following has to let winners run.
+      The trailing stop caps losses AND locks in gains without ending the trend
+      early.
 
-    Exit: Trailing-ATR-Stop (Engine) ODER Trend-Invalidierung (close < Daily-EMA).
+    Exit: trailing ATR stop (engine) OR trend invalidation (close < daily EMA).
     """
     name = "pa_trend_pocket"
     family = "priceaction"
     param_grid = {
         "daily_span": [20, 50],
         "weekly_span": [20],
-        "sl_atr": [3.0],        # Trailing-Stop-Abstand in ATR
+        "sl_atr": [3.0],        # trailing-stop distance in ATR
         "sl_trail": [True],
         "atr_window": [14],
     }
@@ -142,23 +142,23 @@ class TrendPocket(Strategy):
         wema = mtf_ema(df, "W", int(p["weekly_span"]))
         dema = mtf_ema(df, "D", int(p["daily_span"]))
         macro_up = close > wema
-        # Optionales Makro-Regime-Gate: nur handeln, wenn BTC über der N-Tage-Linie
-        # liegt (schneidet Whipsaw-Verluste in choppy Below-Trend-Phasen).
+        # Optional macro regime gate: trade only when BTC is above the N-day line
+        # (cuts whipsaw losses in choppy below-trend phases).
         if p.get("regime_sma"):
             daily_close = df["close"].resample("D").last()
             sma = daily_close.rolling(int(p["regime_sma"])).mean().shift(1)
             macro_up = macro_up & (close > sma.reindex(df.index, method="ffill"))
-        # Reclaim: Kurs schließt wieder über der Daily-EMA (Trend-Fortsetzung)
+        # Reclaim: price closes back above the daily EMA (trend continuation)
         reclaim = (close > dema) & (close.shift(1) <= dema.shift(1))
         entries = macro_up & reclaim
-        exits = close < dema  # Trend-Invalidierung; primärer Schutz = Trailing-Stop
+        exits = close < dema  # trend invalidation; primary protection = trailing stop
         return Signals(entries=entries.fillna(False), exits=exits.fillna(False))
 
 
 class TrendPocketRegime(TrendPocket):
-    """TrendPocket + 200-Tage-Regime-Gate (long-only). Die in der Analyse als
-    überlegen befundene Version: nur handeln, wenn BTC über der 200-Tage-Linie
-    liegt. Erbt die Long-Logik von TrendPocket (regime_sma greift dort)."""
+    """TrendPocket + 200-day regime gate (long-only). The version found to be
+    superior in the analysis: trade only when BTC is above the 200-day line.
+    Inherits the long logic from TrendPocket (regime_sma applies there)."""
     name = "pa_trend_pocket_regime"
     family = "candidate"
     param_grid = {
@@ -172,15 +172,15 @@ class TrendPocketRegime(TrendPocket):
 
 
 class TrendPocketLS(TrendPocket):
-    """TrendPocket long UND short, hart gegated übers Makro-Regime.
+    """TrendPocket long AND short, hard-gated by the macro regime.
 
-    Kernregel (rational, nicht Bauchgefühl): In Krypto killt Shorten im
-    Bullenmarkt durch Squeezes. Deshalb:
-    - LONG nur, wenn Kurs ÜBER Weekly-EMA UND über 200-Tage-Linie (Makro-Bull)
-    - SHORT nur, wenn Kurs UNTER Weekly-EMA UND unter 200-Tage-Linie (Makro-Bear)
-    So steht der Agent im Bären nicht nur an der Seitenlinie, handelt aber
-    Shorts ausschließlich im bestätigten Abwärtstrend. Beide Seiten mit
-    ATR-Trailing-Stop.
+    Core rule (rational, not gut feeling): in crypto, shorting in a
+    bull market gets killed by squeezes. Therefore:
+    - LONG only when price is ABOVE the weekly EMA AND above the 200-day line (macro bull)
+    - SHORT only when price is BELOW the weekly EMA AND below the 200-day line (macro bear)
+    So the agent does not just sit on the sidelines in a bear market, but
+    trades shorts only in a confirmed downtrend. Both sides with an
+    ATR trailing stop.
     """
     name = "pa_trend_pocket_ls"
     family = "candidate"
@@ -216,10 +216,10 @@ class TrendPocketLS(TrendPocket):
 
 
 class FibEmaConfluence(Strategy):
-    """Kombination: Golden Pocket NUR in Richtung des Weekly-EMA-Trends.
+    """Combination: golden pocket ONLY in the direction of the weekly EMA trend.
 
-    Das ist die Confluence aus Elias' zwei Edges — filtert die
-    Gegentrend-Fib-Entries heraus, die bei der reinen Fib-Strategie verlieren.
+    The confluence of the two discretionary edges; filters out the
+    counter-trend Fib entries that lose in the plain Fib strategy.
     """
     name = "pa_fib_ema_confluence"
     family = "priceaction"
@@ -245,26 +245,26 @@ class FibEmaConfluence(Strategy):
 
 
 # ---------------------------------------------------------------------------
-# Gehärtete Short-Varianten (Batch 6): TrendPocket Long + Bear-Confirmed Shorts
+# Hardened short variants (batch 6): TrendPocket long + bear-confirmed shorts
 # ---------------------------------------------------------------------------
-# Die bisherige Short-Regel (Weekly-EMA + 200d-SMA gebrochen) ist zu lasch —
-# sie feuert auch in choppy Phasen und erzeugt Squeeze-Verluste (Validation
-# Shorts -12%). Die drei Varianten unten verschärfen das Bear-Gate:
-#   A) Struktur: Lower-High + Lower-Low auf Weekly (Dow-Theorie)
-#   B) Slope:    Weekly-EMA fällt seit ≥ 3 Wochen
-#   C) Kombiniert: A + B gleichzeitig (strengstes Gate)
-# Die Long-Logik bleibt identisch zur bewährten Basis-TrendPocket.
+# The previous short rule (weekly EMA + 200d SMA broken) is too loose:
+# it also fires in choppy phases and produces squeeze losses (validation
+# shorts -12%). The three variants below tighten the bear gate:
+#   A) Structure: lower high + lower low on the weekly (Dow theory)
+#   B) Slope:     weekly EMA falling for ≥ 3 weeks
+#   C) Combined:  A + B at the same time (strictest gate)
+# The long logic stays identical to the proven base TrendPocket.
 # ---------------------------------------------------------------------------
 
 class TrendPocketBearStructure(TrendPocket):
-    """TrendPocket long + Shorts NUR bei Weekly-LH/LL-Struktur (Variante A).
+    """TrendPocket long + shorts ONLY with weekly LH/LL structure (variant A).
 
-    Bear-Gate erfordert:
-    1. close < Weekly-EMA UND close < 200d-SMA (Makro-Bär, wie bisher)
-    2. NEU: Lower-High + Lower-Low auf dem Weekly-Chart bestätigt
-       → Dow-Theorie: Abwärtstrend = Sequenz tieferer Hochs und Tiefs.
-       → Filtert choppy Phasen, wo der Kurs kurz unter die Linien taucht,
-         aber die Struktur noch bullisch/neutral ist.
+    Bear gate requires:
+    1. close < weekly EMA AND close < 200d SMA (macro bear, as before)
+    2. NEW: lower high + lower low confirmed on the weekly chart
+       → Dow theory: downtrend = sequence of lower highs and lows.
+       → Filters choppy phases where price briefly dips below the lines
+         but the structure is still bullish/neutral.
     """
     name = "pa_tp_bear_structure"
     family = "candidate"
@@ -286,13 +286,13 @@ class TrendPocketBearStructure(TrendPocket):
         sma = daily_close.rolling(int(p["regime_sma"])).mean().shift(1)
         sma = sma.reindex(df.index, method="ffill")
 
-        # Long: unverändert (Basis-TrendPocket-Logik)
+        # Long: unchanged (base TrendPocket logic)
         macro_up = (close > wema) & (close > sma)
         reclaim = (close > dema) & (close.shift(1) <= dema.shift(1))
         entries = macro_up & reclaim
         exits = close < dema
 
-        # Short: gehärtet mit Bear-Confirmation-Gate
+        # Short: hardened with the bear-confirmation gate
         bear = bear_confirmed(df, int(p["weekly_span"]),
                               int(p["regime_sma"]),
                               slope_weeks=3,
@@ -307,12 +307,12 @@ class TrendPocketBearStructure(TrendPocket):
 
 
 class TrendPocketBearSlope(TrendPocketBearStructure):
-    """TrendPocket long + Shorts NUR bei fallender Weekly-EMA-Slope (Variante B).
+    """TrendPocket long + shorts ONLY with a falling weekly EMA slope (variant B).
 
-    Bear-Gate erfordert:
-    1. close < Weekly-EMA UND close < 200d-SMA (Makro-Bär)
-    2. NEU: Weekly-EMA fällt seit ≥ 3 aufeinanderfolgenden Wochen
-       → Filtert kurzzeitige Dips, bei denen die EMA noch steigt/flach ist.
+    Bear gate requires:
+    1. close < weekly EMA AND close < 200d SMA (macro bear)
+    2. NEW: weekly EMA falling for ≥ 3 consecutive weeks
+       → Filters short dips where the EMA is still rising/flat.
     """
     name = "pa_tp_bear_slope"
     family = "candidate"
@@ -354,15 +354,15 @@ class TrendPocketBearSlope(TrendPocketBearStructure):
 
 
 class TrendPocketBearCombined(TrendPocketBearStructure):
-    """TrendPocket long + Shorts NUR im VOLL BESTÄTIGTEN Bärenmarkt (Variante C).
+    """TrendPocket long + shorts ONLY in a FULLY CONFIRMED bear market (variant C).
 
-    Bear-Gate erfordert ALLE drei:
-    1. close < Weekly-EMA UND close < 200d-SMA (Makro-Bär)
-    2. Weekly-EMA fällt seit ≥ 3 Wochen (Slope)
-    3. Lower-High + Lower-Low auf Weekly bestätigt (Struktur)
+    Bear gate requires ALL three:
+    1. close < weekly EMA AND close < 200d SMA (macro bear)
+    2. weekly EMA falling for ≥ 3 weeks (slope)
+    3. lower high + lower low confirmed on the weekly (structure)
 
-    Das ist das strengste Gate — Shorts nur im nachhaltigen, unzweifelhaften
-    Abwärtstrend (2022-Stil). Nicht bei jedem Bruch der 200-Tage-Linie.
+    This is the strictest gate: shorts only in a sustained, unambiguous
+    downtrend (2022 style). Not on every break of the 200-day line.
     """
     name = "pa_tp_bear_combined"
     family = "candidate"
@@ -404,18 +404,18 @@ class TrendPocketBearCombined(TrendPocketBearStructure):
 
 
 class TrendPocketUnified(TrendPocketBearStructure):
-    """Die vereinte Strategie — EINE Regel für alle Marktphasen.
+    """The unified strategy: ONE rule for all market phases.
 
-    Verbindet alle Erkenntnisse des Projekts:
-    - LONG im Makro-Aufwärtstrend (Weekly-EMA + 200d), Entry: Daily-EMA-Reclaim
-    - SHORT im bestätigten Bärenmarkt (Weekly-Slope fällt ≥3 Wo), Entry: Breakdown
-    - CHOP-FILTER (NEU, aus der Fehlschlag-Analyse): handelt NUR, wenn die
-      Trendstärke (Kaufman Efficiency Ratio) über der Schwelle liegt. In
-      trendlosen/choppy Phasen bleibt die Strategie FLAT — genau dort blutete
-      der Holdout aus (54 Chop-Trades, 19% Trefferquote vs. 38% im Trend).
-    - RISIKO: ATR-Trailing-Stop, kein festes TP.
+    Combines all findings of the project:
+    - LONG in a macro uptrend (weekly EMA + 200d), entry: daily EMA reclaim
+    - SHORT in a confirmed bear market (weekly slope falling ≥3 weeks), entry: breakdown
+    - CHOP FILTER (NEW, from the failure analysis): trades ONLY when the
+      trend strength (Kaufman efficiency ratio) is above the threshold. In
+      trendless/choppy phases the strategy stays FLAT; that is exactly where
+      the holdout bled out (54 chop trades, 19% hit rate vs. 38% in trends).
+    - RISK: ATR trailing stop, no fixed TP.
 
-    Ergebnis: ein Agent, der long und short kann UND weiß, wann er NICHT handelt.
+    Result: an agent that can go long and short AND knows when NOT to trade.
     """
     name = "pa_tp_unified"
     family = "candidate"
@@ -439,7 +439,7 @@ class TrendPocketUnified(TrendPocketBearStructure):
         sma = daily_close.rolling(int(p["regime_sma"])).mean().shift(1)
         sma = sma.reindex(df.index, method="ffill")
 
-        # Chop-Filter: nur handeln, wenn genug Trendstärke da ist
+        # Chop filter: trade only when there is enough trend strength
         er = efficiency_ratio(close, int(p["er_window"])).shift(1)  # kausal
         trending = er >= float(p["er_min"])
 

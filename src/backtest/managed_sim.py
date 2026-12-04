@@ -1,12 +1,12 @@
-"""Event-getriebene Simulation, die den Stop HART durchsetzt.
+"""Event-driven simulation that enforces the stop HARD.
 
-Behebt den Bug: in der vectorbt-Engine liefen Trades am engen strukturellen Stop
-vorbei bis zum Bias-Exit → Verluste bis −10R statt −1R → das vordefinierte
-Risiko (0,25%/Trade) wurde massiv überschritten.
+Fixes the bug: in the vectorbt engine, trades ran past the tight structural stop
+until the bias exit → losses of up to −10R instead of −1R → the predefined
+risk (0.25% per trade) was exceeded massively.
 
-Hier wird je Trade Bar für Bar geprüft; der Stop wird ZUERST geprüft → jeder
-Verlust ist auf ~1R gedeckelt. Ziel bei festem R:R. Optional BE bei `be_at` R.
-Bias-Verlust (Weekly-EMA) nur als Notausstieg, NACH dem Stop.
+Here every trade is checked bar by bar; the stop is checked FIRST → every
+loss is capped at ~1R. Target at a fixed R:R. Optional break-even at `be_at` R.
+The bias loss (weekly EMA) is only an emergency exit, AFTER the stop.
 """
 import numpy as np
 import pandas as pd
@@ -54,7 +54,7 @@ def simulate_from_signals(df, sig, weekly_span=20, be_at=1.0, max_hold=300,
         for j in range(i + 1, min(n, i + max_hold)):
             exit_i = j
             if side == "Long":
-                if low[j] <= stop:                       # Stop ZUERST → Verlust ≤ 1R
+                if low[j] <= stop:                       # stop FIRST → loss ≤ 1R
                     realized = stop / entry - 1; reason = "stop"; break
                 if be_at is not None and not moved_be and high[j] >= be_trig:
                     stop, moved_be = entry, True
@@ -86,22 +86,22 @@ def simulate_from_signals(df, sig, weekly_span=20, be_at=1.0, max_hold=300,
 def simulate_managed(df, sig, weekly_span=20, be_at=1.0,
                      partial_at=0.0, partial_frac=0.0, trail_r=0.0,
                      max_hold=300, cost=ROUND_TRIP_COST):
-    """Managed-Exit-Simulation mit BE + optional Teilverkauf + optional Trailing.
+    """Managed-exit simulation with break-even + optional partial close + optional trailing.
 
-    Baut auf simulate_from_signals auf (harter Stop ZUERST, Verlust <= 1R), fuegt
-    Elias' Verbesserungen hinzu:
+    Builds on simulate_from_signals (hard stop FIRST, loss <= 1R) and adds
+    these refinements:
 
-    - be_at       : Stop auf Breakeven bei `be_at` R (0/None = aus).
-    - partial_at  : bei `partial_at` R einen Teil der Position schliessen
-                    (Punkt "kleinere Trades mitnehmen"). 0 = aus.
-    - partial_frac: welcher Anteil dort geschlossen wird (z.B. 0.5 = die Haelfte).
-    - trail_r     : nach BE den Stop `trail_r` R hinter das Lauf-Extrem ziehen
-                    (Punkt "war im Profit, lief dann in SL"). 0 = aus.
+    - be_at       : move the stop to break-even at `be_at` R (0/None = off).
+    - partial_at  : close part of the position at `partial_at` R
+                    ("take smaller trades along"). 0 = off.
+    - partial_frac: which share is closed there (e.g. 0.5 = half).
+    - trail_r     : after break-even, trail the stop `trail_r` R behind the run extreme
+                    ("was in profit, then ran into the stop"). 0 = off.
 
-    Risiko bleibt hart auf 1R gedeckelt: wird vor dem Teilverkauf gestoppt,
-    ist der Verlust volle -1R; danach ist der Rest per BE/Trail abgesichert.
-    trade_ret ist die gewichtete Positions-Rendite (Teil + Rest), r_multiple
-    = trade_ret / risk_frac, damit das 1%-Sizing weiter ueber risk_frac greift.
+    Risk stays hard-capped at 1R: if stopped before the partial close,
+    the loss is the full -1R; afterwards the rest is protected by break-even/trail.
+    trade_ret is the weighted position return (partial + rest), r_multiple
+    = trade_ret / risk_frac, so 1% sizing still applies through risk_frac.
     """
     close = df["close"].values
     high, low = df["high"].values, df["low"].values
@@ -140,10 +140,10 @@ def simulate_managed(df, sig, weekly_span=20, be_at=1.0,
 
         moved_be = False
         took_partial = False
-        banked = 0.0            # realisierter Anteil aus Teilverkauf (Positions-Rendite)
+        banked = 0.0            # realised share from the partial close (position return)
         rem = 1.0               # verbleibender Positions-Anteil
-        run_ext = entry         # Lauf-Extrem fuer Trailing
-        realized_rem = None     # Rendite des Rests (Preis-Rendite ab Entry)
+        run_ext = entry         # run extreme for trailing
+        realized_rem = None     # return of the rest (price return from entry)
         exit_i, reason = i, "eod"
 
         for j in range(i + 1, min(n, i + max_hold)):
@@ -158,10 +158,10 @@ def simulate_managed(df, sig, weekly_span=20, be_at=1.0,
                     rem = 1.0 - partial_frac
                     took_partial = True
                     if be_at is not None:
-                        stop, moved_be = entry, True                # Rest auf BE
+                        stop, moved_be = entry, True                # rest to break-even
                 if be_at is not None and not moved_be and high[j] >= be_trig:
                     stop, moved_be = entry, True
-                if moved_be and trail_r > 0:                        # Trailing nach BE
+                if moved_be and trail_r > 0:                        # trailing after break-even
                     stop = max(stop, run_ext - trail_r * risk_px)
                 if high[j] >= target:
                     realized_rem = target / entry - 1; reason = "target"; break

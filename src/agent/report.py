@@ -1,4 +1,4 @@
-"""Schneller Überblick über alle Runs: python -m src.agent.report"""
+"""Quick overview of all runs: python -m src.agent.report"""
 import pandas as pd
 
 from src.logdb import runlog
@@ -13,11 +13,11 @@ def main():
     n_trials = runlog.total_trials(conn)
     conn.close()
     if df.empty:
-        print("Noch keine Runs geloggt.")
+        print("No runs logged yet.")
         return
     pd.set_option("display.width", 200)
     print(df.to_string(index=False))
-    print(f"\nRuns gesamt: {len(df)} | Trials gesamt (DSR-Basis): {n_trials} | "
+    print(f"\nTotal runs: {len(df)} | Total trials (DSR basis): {n_trials} | "
           f"passed_validation: {(df['status'] == 'passed_validation').sum()}")
 
 

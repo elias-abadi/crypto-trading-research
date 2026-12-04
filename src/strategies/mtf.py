@@ -1,15 +1,15 @@
-"""Familie: Multi-Timeframe — HTF-Bias, LTF-Entry, fixes R:R.
+"""Family: multi-timeframe — HTF bias, LTF entry, fixed R:R.
 
-Kernidee (Elias' Korrektur des Struktur-Fehlers):
-- Der HÖHERE Timeframe (Weekly-EMA, optional Daily) gibt NUR den übergeordneten
-  Rahmen/Bias vor: sind wir long-biased (über W-EMA) oder short-biased (darunter)?
-- Die eigentlichen TRADES entstehen auf einem KLEINEN Timeframe (1h) über
-  häufige Pullback-Entries → Ziel 3–10 Trades/Woche.
-- FIXES Risk-Reward (2:1, 3:1): definierter ATR-Stop, definiertes ATR-Ziell —
-  kein offenes Trailing. Bei R:R 2:1 reicht schon ~40% Trefferquote für Profit.
+Core idea (fixing the structural error):
+- The HIGHER timeframe (weekly EMA, optionally daily) only sets the overall
+  frame/bias: are we long-biased (above the W-EMA) or short-biased (below)?
+- The actual TRADES happen on a SMALL timeframe (1h) through
+  frequent pullback entries → target 3–10 trades/week.
+- FIXED reward-to-risk (2:1, 3:1): defined ATR stop, defined ATR target,
+  no open trailing. At R:R 2:1 a ~40% hit rate is already profitable.
 
-Der frühere Fehler: Bias UND Entry lagen auf demselben hohen Timeframe, deshalb
-nur 5–18 Trades. Hier ist beides sauber getrennt.
+The earlier error: bias AND entry sat on the same high timeframe, hence
+only 5–18 trades. Here both are cleanly separated.
 """
 import pandas as pd
 
@@ -21,25 +21,25 @@ class MtfPullback(Strategy):
     name = "mtf_pullback"
     family = "mtf"
     param_grid = {
-        "weekly_span": [20],        # HTF-Bias (übergeordneter Rahmen)
+        "weekly_span": [20],        # HTF bias (overall frame)
         "daily_span": [50],         # HTF-Feinbias (Alignment)
         "fast_ema": [20, 50],       # LTF-Pullback-Level (Entry-Zone)
         "sl_atr": [2.0],            # Stop-Distanz
-        "tp_atr": [4.0, 6.0],       # Ziel: 2:1 und 3:1
+        "tp_atr": [4.0, 6.0],       # target: 2:1 and 3:1
         "atr_window": [14],
     }
 
     def signals(self, df: pd.DataFrame, p: dict) -> Signals:
         close = df["close"]
-        # HTF-Rahmen: Weekly- (und Daily-) EMA auf den 1h-Chart projiziert
+        # HTF frame: weekly (and daily) EMA projected onto the 1h chart
         wema = mtf_ema(df, "W", int(p["weekly_span"]))
         dema = mtf_ema(df, "D", int(p["daily_span"]))
         bias_long = (close > wema) & (close > dema)
         bias_short = (close < wema) & (close < dema)
 
-        # LTF-Entry: Pullback + Resumption. Kurs erobert eine in Trendrichtung
-        # LAUFENDE Fast-EMA zurück (Cross-Event, nicht Dauerzustand) — filtert
-        # das wahllose "EMA berührt" heraus, das in Chop zerrieben wurde.
+        # LTF entry: pullback + resumption. Price reclaims a fast EMA that is
+        # MOVING in the trend direction (a cross event, not a steady state); filters
+        # out the indiscriminate "EMA touched" that got ground up in chop.
         fast = ema(close, int(p["fast_ema"]))
         fast_rising = fast > fast.shift(1)
         fast_falling = fast < fast.shift(1)
@@ -48,7 +48,7 @@ class MtfPullback(Strategy):
         long_entry = bias_long & fast_rising & cross_up
         short_entry = bias_short & fast_falling & cross_down
 
-        # Exit primär über fixes SL/TP (Engine). Bias-Verlust = Sicherheitsnetz.
+        # Exit mainly via fixed SL/TP (engine). Losing the bias = safety net.
         long_exit = close < wema
         short_exit = close > wema
         return Signals(entries=long_entry.fillna(False), exits=long_exit.fillna(False),

@@ -1,18 +1,9 @@
 .venv/
 __pycache__/
 *.pyc
-data/cache/
-data/cache_yf/
-data/panel/
-data/sec/
-db/*.db
-runs/artifacts/
-platform
-data/collected/
-data/archive/
-runs/live/logs/
-config/secrets.env
-
-# platform
-platform/**/__pycache__/
 .env
+
+# market data cache and run database (created on first use)
+data/
+db/*.db
+runs/

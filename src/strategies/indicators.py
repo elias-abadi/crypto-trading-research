@@ -1,4 +1,4 @@
-"""Kausale Indikatoren (kein Lookahead: nur rolling/ewm auf Vergangenheit)."""
+"""Causal indicators (no look-ahead: only rolling/ewm over the past)."""
 import numpy as np
 import pandas as pd
 
@@ -32,29 +32,29 @@ def bollinger_z(close: pd.Series, window: int = 20) -> pd.Series:
 
 
 def donchian(df: pd.DataFrame, window: int) -> tuple[pd.Series, pd.Series]:
-    """Prior-Bar Donchian: High/Low der letzten `window` Bars OHNE aktuelle Bar."""
+    """Prior-bar Donchian: high/low of the last `window` bars WITHOUT the current bar."""
     upper = df["high"].rolling(window).max().shift(1)
     lower = df["low"].rolling(window).min().shift(1)
     return upper, lower
 
 
 def efficiency_ratio(close: pd.Series, window: int = 10) -> pd.Series:
-    """Kaufman ER: |Netto-Bewegung| / Summe absoluter Bewegungen. ~1 = Trend, ~0 = Range."""
+    """Kaufman ER: |net move| / sum of absolute moves. ~1 = Trend, ~0 = Range."""
     change = (close - close.shift(window)).abs()
     volatility = close.diff().abs().rolling(window).sum()
     return change / volatility.replace(0, np.nan)
 
 
 def vol_percentile(close: pd.Series, window: int = 20, lookback: int = 200) -> pd.Series:
-    """Perzentil der realisierten Vola relativ zu den letzten `lookback` Bars."""
+    """Percentile of realised volatility relative to the last `lookback` bars."""
     vol = close.pct_change().rolling(window).std()
     return vol.rolling(lookback).rank(pct=True)
 
 
 def volume_poc(df: pd.DataFrame, window: int = 120, bins: int = 24) -> pd.Series:
-    """Rolling Volume Profile POC (Point of Control) — Preislevel mit dem meisten
-    gehandelten Volumen im Trailing-Fenster. Starkes Support/Resistance-Level.
-    Kausal: nutzt nur die letzten `window` abgeschlossenen Bars (kein aktueller).
+    """Rolling volume profile POC (point of control): the price level with the most
+    traded volume in the trailing window. A strong support/resistance level.
+    Causal: uses only the last `window` completed bars (not the current one).
     """
     tp = ((df["high"] + df["low"] + df["close"]) / 3).values
     vol = df["volume"].values
@@ -74,17 +74,17 @@ def volume_poc(df: pd.DataFrame, window: int = 120, bins: int = 24) -> pd.Series
 
 
 def confirmed_swings(df: pd.DataFrame, left: int = 5, right: int = 5):
-    """Kausale Swing-Hochs/-Tiefs (Zickzack-Struktur, Basis für Fib-Levels).
+    """Causal swing highs/lows (zigzag structure, the basis for Fib levels).
 
-    Ein Pivot in der Mitte eines (left+right+1)-Fensters wird erst `right` Bars
-    SPÄTER bestätigt — d.h. an jedem Bar t kennen wir nur Pivots, deren
-    Bestätigung bereits stattgefunden hat. Kein Lookahead.
+    A pivot in the middle of a (left+right+1) window is confirmed only `right` bars
+    LATER, i.e. at every bar t we only know pivots whose confirmation
+    has already happened. No look-ahead.
 
-    Rückgabe (alle auf df.index ausgerichtet):
-      swing_high  letzter bestätigter Swing-Hoch-Preis (ffill)
-      swing_low   letzter bestätigter Swing-Tief-Preis (ffill)
-      up_leg      True, wenn das letzte Tief VOR dem letzten Hoch liegt
-                  (aktuelle Struktur = Aufwärts-Leg → Long-Retracement möglich)
+    Returns (all aligned to df.index):
+      swing_high  last confirmed swing-high price (ffill)
+      swing_low   last confirmed swing-low price (ffill)
+      up_leg      True if the last low lies BEFORE the last high
+                  (current structure = up-leg → long retracement possible)
     """
     high = df["high"].values
     low = df["low"].values
@@ -95,7 +95,7 @@ def confirmed_swings(df: pd.DataFrame, left: int = 5, right: int = 5):
     out_sl = np.full(n, np.nan)
     out_up = np.zeros(n, dtype=bool)
     for t in range(n):
-        c = t - right  # Kandidat-Pivot wird jetzt (bei t) bestätigt
+        c = t - right  # candidate pivot is confirmed now (at t)
         if c - left >= 0:
             if high[c] == high[c - left:t + 1].max():
                 last_sh, last_sh_i = high[c], c
@@ -111,11 +111,11 @@ def confirmed_swings(df: pd.DataFrame, left: int = 5, right: int = 5):
 
 
 def mtf_ema(df: pd.DataFrame, rule: str, span: int) -> pd.Series:
-    """EMA eines höheren Timeframes, kausal auf den Basis-Chart projiziert.
+    """EMA of a higher timeframe, causally projected onto the base chart.
 
-    rule: Pandas-Resample-Regel ('D' = täglich, 'W' = wöchentlich).
-    shift(1) sorgt dafür, dass innerhalb eines laufenden Tages/Woche nur die
-    EMA des zuletzt ABGESCHLOSSENEN höheren Bars sichtbar ist (kein Lookahead).
+    rule: pandas resample rule ('D' = daily, 'W' = weekly).
+    shift(1) makes sure that within a running day/week only the EMA of the
+    last COMPLETED higher bar is visible (no look-ahead).
     """
     higher = df["close"].resample(rule).last()
     e = higher.ewm(span=span, adjust=False).mean().shift(1)
@@ -123,34 +123,34 @@ def mtf_ema(df: pd.DataFrame, rule: str, span: int) -> pd.Series:
 
 
 # ---------------------------------------------------------------------------
-# Bear-Confirmation-Indikatoren (für gehärtete Short-Logik)
+# Bear-confirmation indicators (for the hardened short logic)
 # ---------------------------------------------------------------------------
 
 def weekly_ema_slope(df: pd.DataFrame, span: int = 20,
                      n_weeks: int = 3) -> pd.Series:
-    """True wenn die Weekly-EMA seit >= n_weeks aufeinanderfolgenden Wochen fällt.
+    """True if the weekly EMA has been falling for >= n_weeks consecutive weeks.
 
-    Filtert kurzzeitige Dips unter die EMA, bei denen der übergeordnete Trend
-    noch intakt (steigend/flach) ist. Kausal: nutzt nur abgeschlossene Wochen.
+    Filters short dips below the EMA while the higher trend is still intact
+    (rising/flat). Causal: uses only completed weeks.
     """
     higher = df["close"].resample("W").last()
     wema = higher.ewm(span=span, adjust=False).mean()
-    # shift(1): nur abgeschlossene Wochen-EMAs vergleichen
+    # shift(1): compare only completed weekly EMAs
     falling = wema < wema.shift(1)
     # Mindestens n_weeks in Folge fallend
     consecutive_falling = falling.rolling(n_weeks, min_periods=n_weeks).sum() >= n_weeks
-    # shift(1) für Kausalität: aktuelle Woche sieht nur den Stand der Vorwoche
+    # shift(1) for causality: the current week only sees the previous week's state
     consecutive_falling = consecutive_falling.shift(1)
     return consecutive_falling.reindex(df.index, method="ffill").fillna(False)
 
 
 def weekly_lower_structure(df: pd.DataFrame) -> pd.Series:
-    """True wenn der Weekly-Chart Lower-High + Lower-Low zeigt (Dow-Theorie).
+    """True if the weekly chart shows a lower high + lower low (Dow theory).
 
-    Kausal: Pivot-Bestätigung über abgeschlossene Wochen. Ein neues Weekly-High
-    ist bestätigt, wenn die folgende Woche ein tieferes High hat (und umgekehrt
-    für Lows). Dann prüfen wir: letztes bestätigtes High < vorheriges bestätigtes
-    High UND letztes bestätigtes Low < vorheriges bestätigtes Low.
+    Causal: pivot confirmation over completed weeks. A new weekly high is
+    confirmed when the following week has a lower high (and vice versa
+    for lows). Then we check: last confirmed high < previous confirmed
+    high AND last confirmed low < previous confirmed low.
     """
     weekly = df[["open", "high", "low", "close"]].resample("W").agg(
         {"open": "first", "high": "max", "low": "min", "close": "last"})
@@ -163,11 +163,11 @@ def weekly_lower_structure(df: pd.DataFrame) -> pd.Series:
     highs = weekly["high"].values
     lows = weekly["low"].values
 
-    # Einfache kausale Pivot-Erkennung: ein Pivot-High bei Woche t ist
-    # bestätigt bei t+1 wenn highs[t] > highs[t-1] und highs[t] > highs[t+1].
-    # Analog für Pivot-Lows.
-    last_ph = np.full(n, np.nan)   # letzter bestätigter Pivot-High-Preis
-    prev_ph = np.full(n, np.nan)   # vorheriger Pivot-High-Preis
+    # Simple causal pivot detection: a pivot high at week t is
+    # confirmed at t+1 if highs[t] > highs[t-1] and highs[t] > highs[t+1].
+    # Same for pivot lows.
+    last_ph = np.full(n, np.nan)   # last confirmed pivot-high price
+    prev_ph = np.full(n, np.nan)   # previous pivot-high price
     last_pl = np.full(n, np.nan)
     prev_pl = np.full(n, np.nan)
 
@@ -175,11 +175,11 @@ def weekly_lower_structure(df: pd.DataFrame) -> pd.Series:
     cur_pl = cur_prev_pl = np.nan
 
     for t in range(2, n):
-        # Pivot-High bei t-1 bestätigt bei t
+        # pivot high at t-1 confirmed at t
         if highs[t - 1] > highs[t - 2] and highs[t - 1] > highs[t]:
             cur_prev_ph = cur_ph
             cur_ph = highs[t - 1]
-        # Pivot-Low bei t-1 bestätigt bei t
+        # pivot low at t-1 confirmed at t
         if lows[t - 1] < lows[t - 2] and lows[t - 1] < lows[t]:
             cur_prev_pl = cur_pl
             cur_pl = lows[t - 1]
@@ -189,11 +189,11 @@ def weekly_lower_structure(df: pd.DataFrame) -> pd.Series:
         last_pl[t] = cur_pl
         prev_pl[t] = cur_prev_pl
 
-    # Lower-High + Lower-Low: Dow-Theorie-Abwärtstrend
+    # lower high + lower low: Dow-theory downtrend
     lh = (last_ph < prev_ph) & ~np.isnan(last_ph) & ~np.isnan(prev_ph)
     ll = (last_pl < prev_pl) & ~np.isnan(last_pl) & ~np.isnan(prev_pl)
     bear_struct = pd.Series(lh & ll, index=weekly.index)
-    # shift(1): aktuelle Woche sieht nur den Stand der Vorwoche
+    # shift(1): the current week only sees the previous week's state
     bear_struct = bear_struct.shift(1)
     return bear_struct.reindex(df.index, method="ffill").fillna(False)
 
@@ -201,14 +201,14 @@ def weekly_lower_structure(df: pd.DataFrame) -> pd.Series:
 def bear_confirmed(df: pd.DataFrame, weekly_span: int = 20,
                    sma_days: int = 200, slope_weeks: int = 3,
                    mode: str = "combined") -> pd.Series:
-    """Kombinations-Gate für nachhaltigen Bärenmarkt.
+    """Combined gate for a sustained bear market.
 
     mode:
-        "structure" — nur Lower-High/Lower-Low auf Weekly (Variante A)
-        "slope"     — nur Weekly-EMA fällt seit N Wochen + unter 200d (Variante B)
-        "combined"  — beide zusammen (strengstes Gate, Variante C)
+        "structure" — only lower high/lower low on the weekly (variant A)
+        "slope"     — only weekly EMA falling for N weeks + below the 200d (variant B)
+        "combined"  — both together (strictest gate, variant C)
 
-    Immer vorausgesetzt: close < Weekly-EMA UND close < 200d-SMA (Makro-Bär).
+    Always required: close < weekly EMA AND close < 200d SMA (macro bear).
     """
     close = df["close"]
     wema = mtf_ema(df, "W", weekly_span)
@@ -233,21 +233,21 @@ def bear_confirmed(df: pd.DataFrame, weekly_span: int = 20,
 
 
 # ---------------------------------------------------------------------------
-# Smart-Money-Concepts (SMC) — strukturelle Zonen-Erkennung
+# Smart-Money-Concepts (SMC) — structural zone detection
 # ---------------------------------------------------------------------------
 
 def detect_order_blocks(df: pd.DataFrame, swing_lb: int = 20,
                         max_age: int = 60) -> tuple:
-    """Erkennt Order-Block-Zonen (letzte Gegenkerze vor einem Struktur-Bruch).
+    """Detects order-block zones (last opposite candle before a structure break).
 
-    Bullischer OB: letzte Down-Kerze vor einem Bruch über das Swing-High
-    → institutionelle Kauforders lagen dort. Wenn der Kurs in diese Zone
-    zurückkehrt, ist das ein Long-Entry.
+    Bullish OB: last down candle before a break above the swing high
+    → institutional buy orders sat there. When price returns to this
+    zone, that is a long entry.
 
-    Rückgabe: (long_entry, short_entry, sl_long, sl_short)
-    - long_entry/short_entry: boolean Series, True wenn der Kurs in einen
-      gültigen OB zurückkehrt
-    - sl_long/sl_short: Stop-Level (Preis) am Entry-Bar, knapp hinter dem OB
+    Returns: (long_entry, short_entry, sl_long, sl_short)
+    - long_entry/short_entry: boolean series, True when price returns into a
+      valid OB
+    - sl_long/sl_short: stop level (price) at the entry bar, just beyond the OB
     """
     high, low, close = df["high"].values, df["low"].values, df["close"].values
     op = df["open"].values
@@ -263,20 +263,20 @@ def detect_order_blocks(df: pd.DataFrame, swing_lb: int = 20,
     bear_ob = None
 
     for i in range(1, n):
-        # Struktur-Bruch nach oben → letzte Down-Kerze = bullischer OB
+        # structure break upwards → last down candle = bullish OB
         if not np.isnan(prior_high[i]) and close[i] > prior_high[i]:
             for k in range(i - 1, max(-1, i - 10), -1):
-                if close[k] < op[k]:  # Down-Kerze
+                if close[k] < op[k]:  # down candle
                     bull_ob = (low[k], high[k], i)
                     break
-        # Struktur-Bruch nach unten → letzte Up-Kerze = bärischer OB
+        # structure break downwards → last up candle = bearish OB
         if not np.isnan(prior_low[i]) and close[i] < prior_low[i]:
             for k in range(i - 1, max(-1, i - 10), -1):
-                if close[k] > op[k]:  # Up-Kerze
+                if close[k] > op[k]:  # up candle
                     bear_ob = (low[k], high[k], i)
                     break
 
-        # Rückkehr in bullischen OB → Long
+        # return into a bullish OB → long
         if bull_ob is not None:
             lo, hi, ci = bull_ob
             if i > ci and i - ci <= max_age and low[i] <= hi and close[i] >= lo:
@@ -286,7 +286,7 @@ def detect_order_blocks(df: pd.DataFrame, swing_lb: int = 20,
             elif i - ci > max_age or close[i] < lo:
                 bull_ob = None
 
-        # Rückkehr in bärischen OB → Short
+        # return into a bearish OB → short
         if bear_ob is not None:
             lo, hi, ci = bear_ob
             if i > ci and i - ci <= max_age and high[i] >= lo and close[i] <= hi:
@@ -302,13 +302,13 @@ def detect_order_blocks(df: pd.DataFrame, swing_lb: int = 20,
 
 
 def detect_fvg(df: pd.DataFrame, max_age: int = 60) -> tuple:
-    """Erkennt Fair Value Gaps (3-Kerzen-Imbalance) und Rückkehr-Entries.
+    """Detects fair value gaps (3-candle imbalance) and return entries.
 
-    Bullische FVG: low[i] > high[i-2] → Lücke zwischen Kerze i-2 und i.
-    Wenn der Kurs in diese Lücke zurückkehrt, ist das ein Long-Entry
-    (der Markt "füllt" die Lücke).
+    Bullish FVG: low[i] > high[i-2] → gap between candle i-2 and i.
+    When price returns into this gap, that is a long entry
+    (the market "fills" the gap).
 
-    Rückgabe: (long_entry, short_entry, sl_long, sl_short)
+    Returns: (long_entry, short_entry, sl_long, sl_short)
     """
     high, low, close = df["high"].values, df["low"].values, df["close"].values
     n = len(df)
@@ -321,14 +321,14 @@ def detect_fvg(df: pd.DataFrame, max_age: int = 60) -> tuple:
     bear = None
 
     for i in range(2, n):
-        # Bullische FVG: Lücke [high[i-2], low[i]]
+        # bullish FVG: gap [high[i-2], low[i]]
         if low[i] > high[i - 2]:
             bull = (high[i - 2], low[i], i)
-        # Bärische FVG: Lücke [high[i], low[i-2]]
+        # bearish FVG: gap [high[i], low[i-2]]
         if high[i] < low[i - 2]:
             bear = (high[i], low[i - 2], i)
 
-        # Rückkehr in bullische FVG
+        # return into a bullish FVG
         if bull is not None:
             bot, top, ci = bull
             if i > ci and i - ci <= max_age and low[i] <= top and close[i] >= bot:
@@ -338,7 +338,7 @@ def detect_fvg(df: pd.DataFrame, max_age: int = 60) -> tuple:
             elif i - ci > max_age or close[i] < bot:
                 bull = None
 
-        # Rückkehr in bärische FVG
+        # return into a bearish FVG
         if bear is not None:
             bot, top, ci = bear
             if i > ci and i - ci <= max_age and high[i] >= bot and close[i] <= top:
@@ -356,15 +356,15 @@ def detect_fvg(df: pd.DataFrame, max_age: int = 60) -> tuple:
 def detect_sweep(df: pd.DataFrame, lookback: int = 20,
                  min_wick_atr: float = 0.5,
                  atr_window: int = 14) -> tuple:
-    """Erkennt Liquidity Sweeps — Fake-Breakouts an Vor-Extremen.
+    """Detects liquidity sweeps: fake breakouts at prior extremes.
 
-    Sell-Side-Sweep (Long): Kurs nimmt ein Vor-Tief (Stop-Liquidität),
-    schließt aber ÜBER dem Tief zurück → Reversal-Signal.
+    Sell-side sweep (long): price takes out a prior low (stop liquidity)
+    but closes back ABOVE the low → reversal signal.
 
-    Qualitäts-Filter: Der Docht muss mindestens `min_wick_atr` × ATR
-    über das Extrem ragen (echter Sweep, nicht Noise).
+    Quality filter: the wick must reach at least `min_wick_atr` × ATR
+    beyond the extreme (a real sweep, not noise).
 
-    Rückgabe: (long_entry, short_entry, sl_long, sl_short)
+    Returns: (long_entry, short_entry, sl_long, sl_short)
     """
     low_s, high_s, close_s = df["low"], df["high"], df["close"]
     prior_low = low_s.rolling(lookback).min().shift(1)
@@ -383,9 +383,9 @@ def detect_sweep(df: pd.DataFrame, lookback: int = 20,
     wick_quality_short = (high_s - prior_high) >= (min_wick_atr * a)
     short_entry = swept_high & reclaimed_high & wick_quality_short
 
-    # Stops: knapp jenseits des Sweep-Dochts (SEHR eng)
-    sl_long = low_s * 0.999      # knapp unter dem Sweep-Tief
-    sl_short = high_s * 1.001    # knapp über dem Sweep-Hoch
+    # stops: just beyond the sweep wick (VERY tight)
+    sl_long = low_s * 0.999      # just below the sweep low
+    sl_short = high_s * 1.001    # just above the sweep high
 
     return (long_entry.fillna(False), short_entry.fillna(False),
             sl_long, sl_short)

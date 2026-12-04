@@ -1,19 +1,19 @@
-"""Confluence-Scoring (Elias' System) — nur optimale Setups handeln.
+"""Confluence scoring: trade only the best setups.
 
-Grundidee: Ein Einstieg ist nur dann „optimal", wenn MEHRERE unabhängige
-Faktoren gleichzeitig zusammenfallen (Korrelation = hohe Qualität):
+Core idea: an entry is only "optimal" when SEVERAL independent
+factors line up at the same time (agreement = high quality):
 
-  Faktoren (je +1 Punkt):
-  1. SK Golden Pocket   — Kurs im 50–66,7%-Retracement eines bestätigten Swings
-  2. Multi-TF-EMA-Stack — Kurs auf der richtigen Seite von 1h- UND 4h-EMA
-  3. Support/Resistance — Kurs nahe an einem bestätigten Swing-Level
-  4. Volume POC         — Kurs nahe am volumen-stärksten Preislevel
+  Factors (+1 point each):
+  1. SK golden pocket   — price in the 50–66.7% retracement of a confirmed swing
+  2. Multi-TF EMA stack — price on the right side of the 1h AND 4h EMA
+  3. Support/resistance — price near a confirmed swing level
+  4. Volume POC         — price near the highest-volume price level
 
-  Richtungsfilter (Pflicht): Kurs über Daily- UND Weekly-EMA (Long) bzw. darunter.
-  Entry nur, wenn Score >= min_score → wenige, hochwertige Setups.
+  Direction filter (mandatory): price above the daily AND weekly EMA (long) or below.
+  Entry only if score >= min_score → few, high-quality setups.
 
-Risiko: WEITER Stop (2×ATR) statt ultra-eng → Kosten nur ~0,1R statt ~1R, und
-weniger Noise-Stop-Outs. Festes R:R. Strukturelle Stops via Signals.
+Risk: a WIDE stop (2×ATR) instead of an ultra-tight one → costs only ~0.1R instead of ~1R,
+and fewer noise stop-outs. Fixed R:R. Structural stops via the signals.
 """
 import numpy as np
 import pandas as pd
@@ -40,7 +40,7 @@ class SkConfluence(Strategy):
 
     def signals(self, df: pd.DataFrame, p: dict) -> Signals:
         close = df["close"]
-        # Multi-Timeframe-EMAs (Basis-TF + höhere via Resampling)
+        # multi-timeframe EMAs (base timeframe + higher ones via resampling)
         e_fast = ema(close, int(p["ema_fast"]))
         e_4h = mtf_ema(df, "4h", 20)
         e_d = mtf_ema(df, "D", 20)
@@ -48,7 +48,7 @@ class SkConfluence(Strategy):
         bias_long = (close > e_d) & (close > e_w)
         bias_short = (close < e_d) & (close < e_w)
 
-        # Swings für Fib + S/R
+        # swings for Fib + S/R
         sh, sl, up = confirmed_swings(df, int(p["swing"]), int(p["swing"]))
         rng = (sh - sl)
         gp_long = up & (close >= sh - 0.667 * rng) & (close <= sh - 0.5 * rng) & (rng > 0)
@@ -73,7 +73,7 @@ class SkConfluence(Strategy):
         long_e = bias_long & (score_long >= ms)
         short_e = bias_short & (score_short >= ms)
 
-        # Risiko: 2×ATR-Stop (weit → kosteneffizient), festes R:R
+        # risk: 2×ATR stop (wide → cost-efficient), fixed R:R
         a = atr(df, int(p["atr_window"]))
         sfrac = (float(p["sl_atr"]) * a / close).clip(lower=0.005, upper=0.12)
         tfrac = sfrac * float(p["rr"])

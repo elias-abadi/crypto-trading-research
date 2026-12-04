@@ -1,11 +1,11 @@
-"""Familie: Composite — eigene Strategie-Entwicklung (Claude).
+"""Family: composite, an original strategy design (Claude).
 
-RegimeSwitch: Kaufman Efficiency Ratio klassifiziert das Regime.
-- Trending (ER hoch): Donchian-Breakout handeln (Trend mitnehmen)
-- Ranging (ER niedrig): Bollinger-Reversion handeln (Range faden)
-Hypothese: Krypto wechselt hart zwischen Trend- und Range-Phasen; eine einzelne
-Familie ist immer in der falschen Hälfte des Marktes unterwegs. Der Switch
-sollte den Drawdown der Einzelfamilien glätten.
+RegimeSwitch: the Kaufman efficiency ratio classifies the regime.
+- Trending (high ER): trade the Donchian breakout (ride the trend)
+- Ranging (low ER): trade Bollinger reversion (fade the range)
+Hypothesis: crypto switches hard between trend and range phases; a single
+family is always on the wrong half of the market. The switch
+should smooth the drawdown of the single families.
 """
 import pandas as pd
 
@@ -25,7 +25,7 @@ class RegimeSwitch(Strategy):
 
     def signals(self, df: pd.DataFrame, p: dict) -> Signals:
         close = df["close"]
-        er = efficiency_ratio(close, p["er_window"]).shift(1)  # Regime von gestern
+        er = efficiency_ratio(close, p["er_window"]).shift(1)  # yesterday's regime
         trending = er >= p["er_threshold"]
 
         upper, lower = donchian(df, p["breakout_window"])
@@ -38,8 +38,8 @@ class RegimeSwitch(Strategy):
 
         entries = trend_long | range_long
         short_entries = trend_short | range_short
-        # Exits: Trend-Trades beim Regimewechsel/Gegenausbruch raus,
-        # Range-Trades bei Rückkehr zur Mitte
+        # Exits: trend trades out on a regime change / counter-breakout,
+        # range trades on a return to the middle
         exits = (trending & (close < lower)) | (~trending & (z >= 0)) | short_entries
         short_exits = (trending & (close > upper)) | (~trending & (z <= 0)) | entries
         return Signals(entries=entries, exits=exits,

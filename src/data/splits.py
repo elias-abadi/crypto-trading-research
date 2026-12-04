@@ -1,7 +1,7 @@
-"""Strikte Datentrennung: Train / Validation / Holdout (chronologisch).
+"""Strict data separation: train / validation / holdout (chronological).
 
-Holdout ist gesperrt — Zugriff nur mit allow_holdout=True, wird in der DB
-protokolliert (holdout_access) und ist nur EINMAL am Projektende vorgesehen.
+The holdout is locked: access only with allow_holdout=True, logged in the DB
+(holdout_access), and intended only ONCE at the end of the project.
 """
 import pandas as pd
 
@@ -27,13 +27,13 @@ def get_segment(df: pd.DataFrame, segment: str, train: float = 0.6,
     bounds = split_bounds(df, train, validation)
     if segment == "holdout" and not allow_holdout:
         raise HoldoutLocked(
-            "Holdout ist gesperrt. Nur einmal am Projektende mit "
-            "allow_holdout=True öffnen — Zugriff wird geloggt."
+            "The holdout is locked. Open it only once at the end of the project with "
+            "allow_holdout=True; access is logged."
         )
     start, end = bounds[segment]
-    # Indikator-Warmup: optional Historie VOR dem Segment mitliefern, damit lange
-    # Lookbacks (z.B. 200-Tage-SMA) am Segmentanfang korrekt sind. Metriken müssen
-    # danach auf das echte Segment (ab `start`) geschnitten werden.
+    # Indicator warm-up: optionally include history BEFORE the segment so that long
+    # lookbacks (e.g. 200-day SMA) are correct at the segment start. Metrics must
+    # then be trimmed to the real segment (from `start`).
     if warmup_days:
         start = max(df.index[0], start - pd.Timedelta(days=warmup_days))
     return df.loc[start:end]

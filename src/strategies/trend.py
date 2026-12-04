@@ -24,7 +24,7 @@ class EmaCross(Strategy):
 
 
 class TrendPullback(Strategy):
-    """Trend via langer EMA, Einstieg im Pullback zur kurzen EMA."""
+    """Trend via a long EMA, entry on a pullback to the short EMA."""
     name = "trend_pullback"
     family = "trend"
     param_grid = {

@@ -1,5 +1,5 @@
-"""Backtest-Wrapper um vectorbt. Der Agent orchestriert Strategien/Parameter,
-die Backtest-Mechanik kommt aus der Library.
+"""Backtest wrapper around vectorbt. The agent orchestrates strategies and
+parameters; the backtest mechanics come from the library.
 """
 import numpy as np
 import pandas as pd
@@ -27,7 +27,7 @@ def _pick(df: pd.DataFrame, *names):
 
 
 def _extract_trades(pf) -> pd.DataFrame:
-    """Einzel-Trades mit Ein-/Ausstiegszeit — 'was & wann' wurde gehandelt."""
+    """Single trades with entry/exit time: 'what & when' was traded."""
     rec = pf.trades.records_readable
     if len(rec) == 0:
         return pd.DataFrame(columns=TRADE_COLS)
@@ -46,27 +46,27 @@ def _extract_trades(pf) -> pd.DataFrame:
 def run_backtest(df: pd.DataFrame, strategy: Strategy, params: dict,
                  timeframe: str, fees: float = 0.001,
                  slippage: float = 0.0005) -> dict:
-    """Ein Backtest über den gesamten df. Liefert Metriken, Bar-Returns und
-    die Einzel-Trades. Optionale Risk-Management-Stops via Params
-    'sl_stop'/'tp_stop' (Bruchteile, z.B. 0.05 = 5%)."""
+    """One backtest over the whole df. Returns metrics, bar returns and
+    the single trades. Optional risk-management stops via the params
+    'sl_stop'/'tp_stop' (fractions, e.g. 0.05 = 5%)."""
     sig: Signals = strategy.signals(df, params)
     kwargs = {}
     if sig.short_entries is not None:
         kwargs["short_entries"] = sig.short_entries.fillna(False)
         kwargs["short_exits"] = sig.short_exits.fillna(False)
 
-    # Risikomanagement. Priorität: (1) strukturelle Stops aus den Signals
-    # (trade-spezifisch, z.B. SK), (2) ATR-Vielfache, (3) feste Bruchteile.
+    # Risk management. Priority: (1) structural stops from the signals
+    # (trade-specific, e.g. SK), (2) ATR multiples, (3) fixed fractions.
     if sig.sl_stop is not None or sig.tp_stop is not None:
         if sig.sl_stop is not None:
             kwargs["sl_stop"] = sig.sl_stop.replace([np.inf, -np.inf], np.nan).fillna(10.0).to_numpy()
-            # struct_trail: strukturellen Stop nachziehen (sichert Gewinne im
-            # Lauf ab -> adressiert "war im Profit, lief dann in SL"). Der Stop
-            # bleibt anfangs am strukturellen Level und trailt danach am Hoch.
+            # struct_trail: trail the structural stop (locks in profits during
+            # the run -> addresses "was in profit, then ran into the stop"). The stop
+            # starts at the structural level and then trails the high.
             if params.get("struct_trail"):
                 kwargs["sl_trail"] = True
-        # no_tp: kein fixes Fern-Target -> Ausstieg nur via (Trailing-)Stop
-        # oder Bias-Exit. Testet direkt Elias' Hypothese "Targets zu hoch".
+        # no_tp: no fixed distant target -> exit only via (trailing) stop
+        # or bias exit. Directly tests the hypothesis "targets are too far".
         if sig.tp_stop is not None and not params.get("no_tp"):
             kwargs["tp_stop"] = sig.tp_stop.replace([np.inf, -np.inf], np.nan).fillna(10.0).to_numpy()
     elif params.get("sl_atr") or params.get("tp_atr"):
@@ -75,7 +75,7 @@ def run_backtest(df: pd.DataFrame, strategy: Strategy, params: dict,
         if params.get("sl_atr"):
             kwargs["sl_stop"] = (float(params["sl_atr"]) * frac).to_numpy()
             if params.get("sl_trail"):
-                kwargs["sl_trail"] = True  # Trailing-Stop: sichert Gewinne im Trend
+                kwargs["sl_trail"] = True  # trailing stop: locks in profits in a trend
         if params.get("tp_atr"):
             kwargs["tp_stop"] = (float(params["tp_atr"]) * frac).to_numpy()
     else:

@@ -1,9 +1,9 @@
 """Deflated Sharpe Ratio (Bailey & López de Prado 2014).
 
-Korrigiert den Sharpe für die Anzahl getesteter Strategien: Je mehr Trials
-insgesamt (über ALLE Runs, auch gescheiterte), desto höher die Latte.
-Rückgabe ist eine Wahrscheinlichkeit (PSR gegen den erwarteten Max-Sharpe
-unter der Null-Hypothese) — z.B. >= 0.90 als Pass-Kriterium.
+Corrects the Sharpe for the number of strategies tested: the more trials
+in total (across ALL runs, failed ones too), the higher the bar.
+Returns a probability (PSR against the expected max Sharpe under the
+null hypothesis), e.g. >= 0.90 as the pass criterion.
 """
 import numpy as np
 import pandas as pd
@@ -13,7 +13,7 @@ EULER = 0.5772156649015329
 
 
 def expected_max_sharpe(n_trials: int, var_trial_sharpes: float) -> float:
-    """Erwarteter maximaler (per-Bar-)Sharpe von n_trials Zufallsstrategien."""
+    """Expected maximum (per-bar) Sharpe of n_trials random strategies."""
     if n_trials < 2 or var_trial_sharpes <= 0:
         return 0.0
     return float(np.sqrt(var_trial_sharpes) * (
@@ -24,11 +24,11 @@ def expected_max_sharpe(n_trials: int, var_trial_sharpes: float) -> float:
 
 def deflated_sharpe(returns: pd.Series, n_trials: int,
                     trial_sharpes_per_bar: list[float]) -> float:
-    """DSR-Wahrscheinlichkeit für die Return-Serie der Kandidaten-Strategie.
+    """DSR probability for the return series of the candidate strategy.
 
-    returns: per-Bar-Returns (z.B. Walk-Forward-OOS-Kurve)
-    n_trials: Gesamtzahl aller bisher getesteten Kombinationen (aus der DB)
-    trial_sharpes_per_bar: per-Bar-Sharpes der Trials (für die Varianz)
+    returns: per-bar returns (e.g. the walk-forward OOS curve)
+    n_trials: total number of all combinations tested so far (from the DB)
+    trial_sharpes_per_bar: per-bar Sharpes of the trials (for the variance)
     """
     r = returns.dropna()
     if len(r) < 10 or r.std() == 0:

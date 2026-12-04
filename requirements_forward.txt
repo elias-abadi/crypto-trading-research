@@ -1,7 +1,0 @@
-# Minimal-Abhängigkeiten NUR für die Forward-Engine (VPS/Hermes).
-# Kein vectorbt/scipy nötig — die Live-Engine rechnet ohne Backtest-Library.
-pandas>=2.0
-numpy<2.0
-requests
-pyyaml
-pyarrow

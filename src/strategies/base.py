@@ -1,5 +1,5 @@
-"""Strategy-Interface. Jede Strategie: fixes Param-Grid (Search Space begrenzt),
-signals() liefert Entry/Exit-Serien (long + short) ohne Lookahead.
+"""Strategy interface. Every strategy: a fixed parameter grid (bounded search space);
+signals() returns entry/exit series (long + short) without look-ahead.
 """
 import itertools
 from dataclasses import dataclass, field
@@ -13,9 +13,9 @@ class Signals:
     exits: pd.Series
     short_entries: pd.Series | None = None
     short_exits: pd.Series | None = None
-    # Optional: STRUKTURELLE Stops/Ziele je Bar (Bruchteil des Preises am Entry).
-    # Für Strategien mit trade-spezifischem SL/TP (z.B. SK: Stop unter Punkt 0,
-    # Ziel bei Fib-Extension) statt fixer ATR-Vielfacher.
+    # Optional: STRUCTURAL stops/targets per bar (fraction of the price at entry).
+    # For strategies with a trade-specific SL/TP (e.g. SK: stop below point 0,
+    # target at a Fib extension) instead of fixed ATR multiples.
     sl_stop: pd.Series | None = None
     tp_stop: pd.Series | None = None
 
@@ -23,7 +23,7 @@ class Signals:
 class Strategy:
     name: str = "base"
     family: str = "base"
-    # Grid wird VOR dem Agent-Loop fixiert, nicht dynamisch erweitert.
+    # The grid is fixed BEFORE the agent loop, not extended dynamically.
     param_grid: dict[str, list] = {}
 
     def signals(self, df: pd.DataFrame, p: dict) -> Signals:
@@ -37,7 +37,7 @@ class Strategy:
 
     @classmethod
     def perturb(cls, p: dict, pct: float = 0.10) -> list[dict]:
-        """±10%-Varianten pro numerischem Parameter (Sensitivitätscheck)."""
+        """±10% variants per numeric parameter (sensitivity check)."""
         variants = []
         for key, val in p.items():
             if isinstance(val, bool) or not isinstance(val, (int, float)):

@@ -1,12 +1,12 @@
-"""Trade-Kennzahlen aus Trader-Sicht — die Zahlen, auf die es beim Optimieren
-ankommt: wie viele Trades, wie viele grün/rot, Trefferquote, CRV, Profit-Faktor.
+"""Trade metrics from a trader's point of view, the numbers that matter when
+optimising: how many trades, how many green/red, hit rate, reward-to-risk, profit factor.
 """
 import numpy as np
 import pandas as pd
 
 
 def compute_trade_stats(trades: pd.DataFrame) -> dict:
-    """Erwartet Spalte 'return' (Rendite je Trade). Robuste Defaults bei 0 Trades."""
+    """Expects a 'return' column (return per trade). Robust defaults for 0 trades."""
     empty = {
         "n_trades": 0, "wins": 0, "losses": 0, "win_rate": np.nan,
         "avg_win": np.nan, "avg_loss": np.nan, "rr": np.nan,
@@ -30,11 +30,11 @@ def compute_trade_stats(trades: pd.DataFrame) -> dict:
         "win_rate": float(len(win) / n),
         "avg_win": avg_win,
         "avg_loss": avg_loss,
-        # CRV / Risk-Reward: durchschnittlicher Gewinn geteilt durch durchschn. Verlust
+        # reward-to-risk: average win divided by average loss
         "rr": float(avg_win / abs(avg_loss)) if avg_loss != 0 else np.nan,
-        # Profit-Faktor: Summe Gewinne / Summe Verluste (>1 = profitabel)
+        # profit factor: sum of wins / sum of losses (>1 = profitable)
         "profit_factor": float(gross_win / gross_loss) if gross_loss > 0 else np.nan,
-        "expectancy": float(r.mean()),  # Ø Ergebnis pro Trade
+        "expectancy": float(r.mean()),  # average result per trade
         "best_trade": float(r.max()),
         "worst_trade": float(r.min()),
     }

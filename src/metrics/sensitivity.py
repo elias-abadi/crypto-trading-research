@@ -1,5 +1,5 @@
-"""Parameter-Sensitivitätscheck: Strategie muss bei ±10% Parametervariation
-stabil bleiben, sonst = Overfitting-Verdacht.
+"""Parameter sensitivity check: a strategy must stay stable under ±10%
+parameter variation, otherwise overfitting is suspected.
 """
 import numpy as np
 import pandas as pd

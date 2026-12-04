@@ -1,15 +1,15 @@
-"""Ein Run = eine Hypothese × Strategiefamilie × Timeframe, komplett
-durchgetestet und geloggt. Batch-Betrieb, kein Dauerlauf.
+"""One run = one hypothesis × strategy family × timeframe, fully
+tested and logged. Batch mode, not a continuous process.
 
-Ablauf pro Strategie der Familie:
-1. Walk-Forward auf dem Train-Segment (Auswahl je Fold, OOS-Kurve stitchen)
-2. Gates: Min-Trade-Count, OOS-Sharpe > 0
-3. Sensitivitätscheck (±10% Parameter) auf Train
-4. Deflated Sharpe gegen kumulierte Trial-Zahl aus der DB
-5. Nur wenn alles besteht: EIN Pass auf Validation (keine Rück-Optimierung!)
-6. Alles loggen — auch Rejections.
+Steps per strategy in the family:
+1. Walk-forward on the train segment (selection per fold, stitch the OOS curve)
+2. Gates: minimum trade count, OOS Sharpe > 0
+3. Sensitivity check (±10% parameters) on train
+4. Deflated Sharpe against the cumulative trial count from the DB
+5. Only if everything passes: ONE pass on validation (no re-optimisation!)
+6. Log everything, rejections included.
 
-Aufruf:
+Usage:
     python -m src.agent.run --hypothesis "..." --family trend --timeframe 4h
 """
 import argparse
@@ -34,8 +34,8 @@ from src.strategies.registry import get_family
 
 
 def _slice_metrics(bt: dict, start, timeframe: str) -> dict:
-    """Metriken eines Backtests auf das Fenster ab `start` beschneiden
-    (Warmup-Vorlauf davor wird ignoriert)."""
+    """Trim a backtest's metrics to the window starting at `start`
+    (the warm-up before it is ignored)."""
     r = bt["returns"].loc[start:]
     t = bt["trades"][pd.to_datetime(bt["trades"]["entry_time"]) >= start]
     st = compute_trade_stats(t)
@@ -55,8 +55,8 @@ def execute_run(hypothesis: str, family: str, timeframe: str,
                 symbol: str = "BTCUSDT", notes: str = "",
                 strategy_filter: str | None = None) -> list[dict]:
     cfg = load_config()
-    assert timeframe in cfg["timeframes"], f"Timeframe {timeframe} nicht im Search Space"
-    assert symbol in cfg["symbols"], f"Symbol {symbol} nicht im Search Space"
+    assert timeframe in cfg["timeframes"], f"Timeframe {timeframe} not in the search space"
+    assert symbol in cfg["symbols"], f"Symbol {symbol} not in the search space"
 
     fees, slip = cfg["costs"]["fees"], cfg["costs"]["slippage"]
     thr = cfg["thresholds"]
@@ -65,8 +65,8 @@ def execute_run(hypothesis: str, family: str, timeframe: str,
     df = fetch_ohlcv(symbol, timeframe, start=cfg["data_start"])
     bounds = split_bounds(df, splits["train"], splits["validation"])
     train_df = get_segment(df, "train", splits["train"], splits["validation"])
-    # Validation warmup-korrekt: verlängert um 220 Tage Vorlauf, damit lange
-    # Lookbacks (200-Tage-SMA) am Anfang stimmen. Metriken nur ab val_start.
+    # Validation with a correct warm-up: extended by 220 days of lead-in so that long
+    # lookbacks (200-day SMA) are right at the start. Metrics only from val_start.
     val_start = bounds["validation"][0]
     val_df = get_segment(df, "validation", splits["train"], splits["validation"],
                          warmup_days=220)
@@ -79,7 +79,7 @@ def execute_run(hypothesis: str, family: str, timeframe: str,
         wanted = {s.strip() for s in strategy_filter.split(",")}
         fam = [s for s in fam if s.name in wanted]
         if not fam:
-            raise KeyError(f"Keine Strategie {wanted} in Familie '{family}'")
+            raise KeyError(f"No strategy {wanted} in family '{family}'")
 
     for strategy_cls in fam:
         strategy = strategy_cls()
@@ -94,12 +94,12 @@ def execute_run(hypothesis: str, family: str, timeframe: str,
                            cfg["walk_forward"]["test_days"], fees, slip)
         runlog.log_trials(conn, run_id, strategy.name, "train", wfo.trials)
 
-        # Trade-Count der finalen Auswahl über das Train-Segment
+        # trade count of the final selection over the train segment
         final = run_backtest(train_df, strategy, wfo.selected_params,
                              timeframe, fees, slip)
 
-        # Gates werden strukturiert erfasst, damit das Run-Artefakt jede
-        # Entscheidung (Wert vs. Schwelle) nachvollziehbar zeigt.
+        # Gates are recorded in a structured way so that the run artifact shows
+        # every decision (value vs. threshold) traceably.
         gates = []
         n_total = runlog.total_trials(conn)
 
@@ -112,44 +112,44 @@ def execute_run(hypothesis: str, family: str, timeframe: str,
 
         if not g_trades:
             reason = f"n_trades {final['n_trades']} < min {thr['min_trades']}"
-            gates.append({"name": "Sensitivität ±10%", "value": None, "threshold": f">= {thr['sensitivity_factor']}× Basis", "passed": None})
+            gates.append({"name": "Sensitivity ±10%", "value": None, "threshold": f">= {thr['sensitivity_factor']}× base", "passed": None})
             gates.append({"name": "Deflated Sharpe", "value": None, "threshold": f">= {thr['dsr_min']}", "passed": None})
         elif not g_sharpe:
             reason = f"WFO-OOS-Sharpe {wfo.oos_sharpe:.2f} <= 0"
-            gates.append({"name": "Sensitivität ±10%", "value": None, "threshold": f">= {thr['sensitivity_factor']}× Basis", "passed": None})
+            gates.append({"name": "Sensitivity ±10%", "value": None, "threshold": f">= {thr['sensitivity_factor']}× base", "passed": None})
             gates.append({"name": "Deflated Sharpe", "value": None, "threshold": f">= {thr['dsr_min']}", "passed": None})
         else:
             sens = sensitivity_check(train_df, strategy, wfo.selected_params,
                                      timeframe, fees, slip,
                                      thr["sensitivity_factor"])
             trial_srs = [(t["sharpe"] or 0) for t in wfo.trials]
-            # per-Bar-Sharpes für die Varianz: annualisierte / sqrt(ppy)
+            # per-bar Sharpes for the variance: annualised / sqrt(ppy)
             from src.backtest.engine import PERIODS_PER_YEAR
             per_bar = [s / PERIODS_PER_YEAR[timeframe] ** 0.5 for s in trial_srs]
             dsr = deflated_sharpe(wfo.oos_returns, n_total, per_bar)
 
-            gates.append({"name": "Sensitivität ±10% (Median-Sharpe)",
-                          "value": f"{sens['median_perturbed']:.2f} (Basis {sens['base_sharpe']:.2f})",
-                          "threshold": f">= {thr['sensitivity_factor']}× Basis", "passed": sens["passed"]})
+            gates.append({"name": "Sensitivity ±10% (median Sharpe)",
+                          "value": f"{sens['median_perturbed']:.2f} (base {sens['base_sharpe']:.2f})",
+                          "threshold": f">= {thr['sensitivity_factor']}× base", "passed": sens["passed"]})
             g_dsr = dsr >= thr["dsr_min"]
             gates.append({"name": f"Deflated Sharpe (n_trials={n_total})",
                           "value": f"{dsr:.3f}", "threshold": f">= {thr['dsr_min']}", "passed": g_dsr})
 
             if not sens["passed"]:
-                reason = (f"Sensitivität: median_perturbed {sens['median_perturbed']:.2f} "
+                reason = (f"Sensitivity: median_perturbed {sens['median_perturbed']:.2f} "
                           f"< {thr['sensitivity_factor']} * base {sens['base_sharpe']:.2f}")
             elif not g_dsr:
                 reason = f"Deflated Sharpe {dsr:.3f} < {thr['dsr_min']} (n_trials={n_total})"
             else:
                 status = "passed_train"
-                # Genau EIN Validation-Pass, keine Rück-Optimierung.
-                # Backtest auf warmup-verlängertem Segment, Metriken nur ab val_start.
+                # Exactly ONE validation pass, no re-optimisation.
+                # Backtest on the warm-up-extended segment, metrics only from val_start.
                 v = run_backtest(val_df, strategy, wfo.selected_params,
                                  timeframe, fees, slip)
                 v = _slice_metrics(v, val_start, timeframe)
                 val_metrics = v
                 g_val = v["sharpe"] > 0 and v["n_trades"] >= thr["min_trades"] // 3
-                gates.append({"name": "Validation-Pass (1×, keine Rück-Optimierung)",
+                gates.append({"name": "Validation pass (1×, no re-optimisation)",
                               "value": f"Sharpe {v['sharpe']:.2f}, {v['n_trades']} Trades",
                               "threshold": f"Sharpe > 0 & >= {thr['min_trades'] // 3} Trades",
                               "passed": g_val})
@@ -200,7 +200,7 @@ def execute_run(hypothesis: str, family: str, timeframe: str,
         print(f"[{flag}] {strategy.name} {symbol} {timeframe} | "
               f"WFO-Sharpe {wfo.oos_sharpe:.2f} | DD {wfo.oos_max_drawdown:.1%} | "
               f"Trades {final['n_trades']} | DSR {dsr if dsr is None else f'{dsr:.3f}'} | "
-              f"{reason or 'alle Gates bestanden'}")
+              f"{reason or 'all gates passed'}")
         print(f"        -> {artifact_dir.relative_to(artifact_dir.parents[2])}\\report.md")
 
     conn.close()
@@ -208,7 +208,7 @@ def execute_run(hypothesis: str, family: str, timeframe: str,
 
 
 def main():
-    p = argparse.ArgumentParser(description="Ein Research-Run: Hypothese × Familie × Timeframe")
+    p = argparse.ArgumentParser(description="One research run: hypothesis × family × timeframe")
     p.add_argument("--hypothesis", required=True)
     p.add_argument("--family", required=True,
                    choices=["trend", "meanrev", "breakout", "volatility",
@@ -219,8 +219,8 @@ def main():
     p.add_argument("--symbol", default="BTCUSDT")
     p.add_argument("--notes", default="")
     p.add_argument("--strategy", default=None,
-                   help="Nur diese Strategie(n) der Familie testen (Komma-Liste). "
-                        "Fuer isolierte A/B-Tests statt ganzer Familie.")
+                   help="Test only these strategies of the family (comma-separated). "
+                        "For isolated A/B tests instead of the whole family.")
     args = p.parse_args()
     execute_run(args.hypothesis, args.family, args.timeframe, args.symbol,
                 args.notes, args.strategy)

@@ -1,38 +1,38 @@
-"""TrendPocket (Bear-Slope) — Port des formal validierten Kern-Kandidaten.
+"""TrendPocket (bear slope): port of the formally validated core candidate.
 
-Quelle: C:\\Claude\\src\\strategies\\priceaction.py `pa_tp_bear_slope` —
-der im Kernprojekt validierte Kandidat (BTC 8h Sharpe 1.32 / DSR 0.969,
-SOL 8h Sharpe 1.44 / DSR 0.994; WFO waehlte fast durchgehend daily=20).
+Source: src/strategies/priceaction.py `pa_tp_bear_slope`, the candidate
+validated in the research pipeline (BTC 8h Sharpe 1.32 / DSR 0.969,
+SOL 8h Sharpe 1.44 / DSR 0.994; walk-forward chose daily=20 almost every time).
 
-Logik:
-- LONG : close > Weekly-EMA(20) UND close > 200d-SMA (Makro-Bull),
-         Entry beim Reclaim der Daily-EMA(20).
-- SHORT: nur im BESTAETIGTEN Baer — close < Weekly-EMA & < 200d-SMA UND
-         Weekly-EMA faellt seit >= 3 Wochen (Slope-Gate, Batch-6-Sieger),
-         Entry beim Breakdown der Daily-EMA.
-- EXIT : 3*ATR-TRAILING-Stop (Gewinner laufen lassen — der validierte
-         Durchbruch ggue. fixem TP) ODER Trend-Invalidierung (close
-         kreuzt Daily-EMA gegen die Position).
+Logic:
+- LONG : close > weekly EMA(20) AND close > 200d SMA (macro bull),
+         entry when the daily EMA(20) is reclaimed.
+- SHORT: only in a CONFIRMED bear: close < weekly EMA & < 200d SMA AND
+         the weekly EMA has been falling for >= 3 weeks (slope gate, batch 6 winner),
+         entry on a breakdown of the daily EMA.
+- EXIT : 3*ATR TRAILING stop (let winners run: the validated
+         breakthrough vs. a fixed take-profit) OR trend invalidation (close
+         crosses the daily EMA against the position).
 
-Contract-Mapping (thread-sicher, keine Modul-Globals mit Symbol-Daten):
-- ewma-Slot  = Daily-EMA  -> Bias-/Invalidierungs-Exit in simulate()
-- tpst-Slot  = Trailing-Distanz als Preis-Anteil (JEDER Bar, kein Target!)
-- slst       = initiale Stop-Distanz (Sizing/risk_frac)
+Contract mapping (thread-safe, no module globals holding symbol data):
+- ewma slot  = daily EMA  -> bias/invalidation exit in simulate()
+- tpst slot  = trailing distance as a fraction of price (EVERY bar, no target!)
+- slst       = initial stop distance (sizing/risk_frac)
 
-Profil: Trendfolge — niedrige Winrate, hohes CRV, grosse Einzelgewinne.
-Komplementaer zu sweep_reversal (hohe WR, kleine Gewinne): Korrelation
-der Mechanismen ist strukturell niedrig.
+Profile: trend following: low win rate, high reward-to-risk, large single winners.
+Complements mean-reversion setups (high win rate, small winners): the
+mechanisms are structurally weakly correlated.
 """
 import numpy as np
 import pandas as pd
 
 STRATEGY_NAME = "trend_pocket"
 RISK, LEV, COST, ACCOUNT = 0.005, 3.0, 0.003, 5000.0
-WARMUP_BARS = 650          # 200d-SMA + Weekly-EMA brauchen auf 8h ~600 Bars
+WARMUP_BARS = 650          # 200d SMA + weekly EMA need ~600 bars on 8h
 P = {
     "daily_span": 20,
     "weekly_span": 20,
-    "regime_sma": 200,     # Tage
+    "regime_sma": 200,     # days
     "slope_weeks": 3,
     "atr_window": 14,
     "trail_atr": 3.0,
@@ -50,8 +50,8 @@ def _atr(df, window):
 
 
 def _mtf_ema(df, rule, span):
-    """EMA eines hoeheren TF, kausal projiziert (shift(1) = nur abgeschlossene
-    hoehere Bars sichtbar). 1:1 aus src/strategies/indicators.py."""
+    """EMA of a higher timeframe, projected causally (shift(1) = only completed
+    higher-timeframe bars are visible). 1:1 from src/strategies/indicators.py."""
     higher = df["close"].resample(rule).last()
     e = higher.ewm(span=span, adjust=False).mean().shift(1)
     return e.reindex(df.index, method="ffill")
@@ -86,15 +86,15 @@ def signals(df, p):
     trail = (float(p["trail_atr"]) * a / close).clip(lower=0.008, upper=0.25)
     slst = pd.Series(np.nan, df.index)
     m = long_e | short_e
-    slst[m] = trail[m]              # initialer Stop = Trailing-Distanz am Entry
-    tpst = trail                    # JEDER Bar: Trailing-Distanz (KEIN Target)
+    slst[m] = trail[m]              # initial stop = trailing distance at entry
+    tpst = trail                    # EVERY bar: trailing distance (NO target)
     return long_e, short_e, slst, tpst, dema
 
 
 def simulate(df, long_e, short_e, slst, tpst, ewma):
-    """Trailing-Stop-Engine: Stop zieht mit close +- tpst nach; zusaetzlich
-    Trend-Invalidierungs-Exit, wenn close die Daily-EMA (ewma-Slot) gegen
-    die Position kreuzt. Kein fixes Target, kein Zeit-Exit."""
+    """Trailing-stop engine: the stop follows close +- tpst; in addition a
+    trend-invalidation exit when close crosses the daily EMA (ewma slot)
+    against the position. No fixed target, no time exit."""
     close, high, low = df["close"].values, df["high"].values, df["low"].values
     dema = ewma.values
     trail = tpst.values
@@ -115,7 +115,7 @@ def simulate(df, long_e, short_e, slst, tpst, ewma):
         entry = close[i]
         if side == "Long":
             stop = entry * (1 - sfrac)
-            target = entry * (1 + 10 * sfrac)      # nur Anzeige — Exit macht der Trail
+            target = entry * (1 + 10 * sfrac)      # display only; the trail does the exit
         else:
             stop = entry * (1 + sfrac)
             target = entry * (1 - 10 * sfrac)
@@ -142,7 +142,7 @@ def simulate(df, long_e, short_e, slst, tpst, ewma):
                 t = trail[j]
                 if not np.isnan(t):
                     stop = min(stop, close[j] * (1 + t))
-        if realized is None:                        # Datenende: zum letzten Close
+        if realized is None:                        # end of data: exit at the last close
             px = close[exit_i]
             realized = (px / entry - 1) if side == "Long" else (entry / px - 1)
         realized -= COST

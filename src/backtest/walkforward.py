@@ -1,13 +1,13 @@
-"""Walk-Forward statt einmaligem Backtest.
+"""Walk-forward instead of a one-off backtest.
 
-Vorgehen (v1, dokumentierte Vereinfachung):
-- Pro Parameter-Kombination EIN Backtest über das ganze Segment (Indikatoren
-  sind kausal, kein Lookahead). Die Bar-Returns werden dann pro Fenster
-  ausgewertet.
-- Pro Fold: beste Kombination nach Sharpe im Fold-Train-Fenster, deren Returns
-  im Fold-Test-Fenster werden zur OOS-Kurve zusammengesetzt.
-- Positionen können über Fenstergrenzen laufen — akzeptierte Näherung, für
-  alle Kombinationen identisch.
+Procedure (v1, documented simplification):
+- ONE backtest per parameter combination over the whole segment (indicators
+  are causal, no look-ahead). The bar returns are then evaluated
+  per window.
+- Per fold: the best combination by Sharpe in the fold's train window; its returns
+  in the fold's test window are stitched into the OOS curve.
+- Positions can run across window boundaries: an accepted approximation,
+  identical for all combinations.
 """
 from collections import Counter
 from dataclasses import dataclass
@@ -22,9 +22,9 @@ from src.metrics.core import max_drawdown, sharpe
 @dataclass
 class WFOResult:
     oos_returns: pd.Series          # zusammengesetzte Out-of-Sample-Returns
-    selected_params: dict           # am häufigsten pro Fold gewählte Kombination
-    fold_choices: list              # (fold_start, params) je Fold
-    trials: list                    # alle getesteten Kombinationen + Segment-Metriken
+    selected_params: dict           # combination chosen most often per fold
+    fold_choices: list              # (fold_start, params) per fold
+    trials: list                    # all tested combinations + segment metrics
     oos_sharpe: float
     oos_max_drawdown: float
     oos_total_return: float
@@ -37,7 +37,7 @@ def walk_forward(df: pd.DataFrame, strategy, timeframe: str,
     ppy = PERIODS_PER_YEAR[timeframe]
     grid = strategy.grid()
 
-    # 1) Ein Backtest je Kombination über das ganze Segment
+    # 1) one backtest per combination over the whole segment
     results = []
     for params in grid:
         r = run_backtest(df, strategy, params, timeframe, fees, slippage)
@@ -51,7 +51,7 @@ def walk_forward(df: pd.DataFrame, strategy, timeframe: str,
         "max_drawdown": r["max_drawdown"],
     } for params, r in results]
 
-    # 2) Rolling Folds über das Segment
+    # 2) rolling folds over the segment
     start, end = df.index[0], df.index[-1]
     folds = []
     cursor = start
@@ -65,11 +65,11 @@ def walk_forward(df: pd.DataFrame, strategy, timeframe: str,
 
     if not folds:
         raise ValueError(
-            f"Segment zu kurz für Walk-Forward ({train_days}+{test_days} Tage nötig, "
-            f"Segment hat {(end - start).days} Tage)."
+            f"Segment too short for walk-forward ({train_days}+{test_days} days needed, "
+            f"segment has {(end - start).days} days)."
         )
 
-    # 3) Pro Fold: Auswahl auf Train-Fenster, Auswertung auf Test-Fenster
+    # 3) per fold: select on the train window, evaluate on the test window
     oos_parts = []
     fold_choices = []
     for f_start, f_train_end, f_test_end in folds:
@@ -86,7 +86,7 @@ def walk_forward(df: pd.DataFrame, strategy, timeframe: str,
     oos = pd.concat(oos_parts)
     oos = oos[~oos.index.duplicated(keep="first")]
 
-    # 4) Stabilste Kombination = am häufigsten gewählt
+    # 4) most stable combination = chosen most often
     counts = Counter(tuple(sorted(p.items())) for _, p in fold_choices)
     selected = dict(counts.most_common(1)[0][0])
 

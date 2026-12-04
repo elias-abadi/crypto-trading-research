@@ -6,7 +6,7 @@ from src.strategies.indicators import donchian
 
 
 class DonchianBreakout(Strategy):
-    """Klassisches Turtle-Setup: Ausbruch über N-Bar-Hoch, Exit unter M-Bar-Tief."""
+    """Classic Turtle setup: breakout above the N-bar high, exit below the M-bar low."""
     name = "breakout_donchian"
     family = "breakout"
     param_grid = {

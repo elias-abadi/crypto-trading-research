@@ -1,111 +1,51 @@
-# Methodik — Kann ein autonomer Agent robuste Trading-Muster finden?
+# Methodology
 
-_Research-Projekt, Elias · Stand Juli 2026. Diese Datei ist das teilbare
-Herzstück: Sie erklärt, was getestet wird, wie, und warum die Architektur so
-gebaut ist. Die konkreten Ergebnisse stehen in [RESULTS.md](RESULTS.md), die
-Einzel-Runs unter `runs/artifacts/`._
+## Research question
 
-## Forschungsfrage
+Not "build a profitable bot", but: **does a systematic search agent that tests many crypto strategies find a real edge, or does it only produce overfitted results that collapse out of sample?**
 
-Nicht: „Baue einen profitablen Bot." Sondern:
-**Findet ein systematischer Such-Agent, der viele Krypto-Strategien testet,
-einen echten Edge — oder produziert er nur überfittete Scheinergebnisse, die
-out-of-sample zusammenbrechen?**
+A bot that makes 300 % in a backtest is trivial to build and almost always worthless. The value of this project is in proving whether a result is real, and in the discipline that enforces it.
 
-Das ist die ehrlichere und wissenschaftlich interessantere Frage. Ein „Bot, der
-im Backtest 300% macht" ist trivial zu erzeugen und fast immer wertlos. Der Wert
-dieses Projekts liegt im *Nachweis*, ob ein Ergebnis echt ist — und in der
-Disziplin, die das erzwingt.
+## The core problem: data snooping
 
-## Das Kernproblem: Data Snooping
+Test enough strategies, timeframes and parameters and something *will* look good in a backtest by pure chance (the multiple-comparison problem). The more you test, the more certain the false alarm. The whole architecture exists to prevent that and to make it measurable.
 
-Wer genug Strategien, Timeframes und Parameter durchprobiert, findet *garantiert*
-etwas, das im Backtest gut aussieht — rein durch Zufall (Multiple Comparison
-Problem). Je mehr man testet, desto sicherer der Fehlalarm. Die gesamte
-Architektur existiert, um genau das zu verhindern und *messbar* zu machen.
+## Four lines of defence
 
-## Die vier Verteidigungslinien
+**1. Fixed search space.** Strategies, timeframes and parameter grids are set *before* testing ([config/search_space.yaml](../config/search_space.yaml)) and never extended on the fly. That keeps the number of trials countable, which the statistical correction in point 4 needs.
 
-### 1. Fixierter Search Space
-Strategien, Timeframes und Parameter-Grids stehen **vor** dem Testen fest
-([config/search_space.yaml](../config/search_space.yaml)) und werden nicht
-dynamisch erweitert. So bleibt die Zahl der Versuche zählbar — Voraussetzung für
-die statistische Korrektur (Punkt 4). 5 Strategiefamilien:
-
-| Familie | Idee | Strategien |
+| Family | Idea | Examples |
 |---|---|---|
-| Trend | Trends fortschreiben | EMA-Cross, Pullback |
-| Mean-Reversion | Übertreibungen faden | Bollinger-Z, RSI |
-| Breakout | Ausbrüche mitnehmen | Donchian |
-| Volatilität | Kompression → Expansion | Vola-Squeeze |
-| Composite | eigene: Regime-Switch | ER-basierter Umschalter |
-| Price-Action | Struktur statt nur Indikatoren | Fib Golden Pocket (0.5–0.667), Multi-TF D/W-EMA, Fib×EMA-Confluence |
+| Trend | follow trends | EMA cross, pullback, TrendPocket |
+| Mean reversion | fade extremes | Bollinger z-score, RSI |
+| Breakout | ride breakouts | Donchian |
+| Volatility | compression → expansion | volatility squeeze |
+| Composite | regime switch | efficiency-ratio switch |
+| Price action / SMC | structure instead of indicators | Fibonacci golden pocket, multi-timeframe EMAs, order blocks, fair value gaps |
 
-Die Price-Action-Familie basiert auf echter Swing-Struktur (kausal bestätigte
-Pivots) und Multi-Timeframe-Kontext (Daily/Weekly EMAs auf den Basis-Chart
-projiziert) — bewusst nicht rein indikatorbasiert.
+**2. Strict data split.** Chronological: **train 60 % / validation 20 % / holdout 20 %.**
+- Train: the agent picks parameters here (walk-forward).
+- Validation: **exactly one** pass per candidate, no re-optimisation.
+- Holdout: technically **locked** (`get_segment` raises without an explicit flag), every access is audited, and it is opened **once**, at the end, for the final candidates.
 
-### 2. Strikte Datentrennung
-Chronologisch: **Train 60% / Validation 20% / Holdout 20%**.
-- Train: hier wählt der Agent Parameter (Walk-Forward).
-- Validation: **genau ein** Durchlauf pro Kandidat, keine Rück-Optimierung.
-- Holdout: technisch **gesperrt** (`get_segment` wirft ohne explizites Flag),
-  jeder Zugriff wird auditiert. Wird nur **einmal am Projektende** für die
-  finalen Kandidaten geöffnet.
+**3. Walk-forward instead of a single backtest.** Rolling windows of 120 days train → 30 days test. In each window the best combination is chosen on the train part and measured on the following, unseen test part. Together the test parts form a real out-of-sample curve, which penalises strategies that only work in one market phase.
 
-### 3. Walk-Forward statt Einzel-Backtest
-Statt einer Backtest-Zahl: rollierende Fenster (120 Tage Train → 30 Tage Test,
-weiterschieben). Pro Fenster wird die beste Parameter-Kombination auf dem
-Train-Teil gewählt und auf dem *darauffolgenden, ungesehenen* Test-Teil
-gemessen. Die Test-Teile zusammen ergeben eine echte Out-of-Sample-Kurve. Das
-bestraft Strategien, die nur in einer Marktphase funktionieren.
+**4. Overfitting gates.** Every candidate has to survive a chain of gates:
 
-### 4. Overfitting-Kontrolle (das Kernstück)
-Jeder Kandidat muss eine Kette von Gates überleben:
+1. **At least 30 trades.** Fewer is statistically meaningless.
+2. **Out-of-sample Sharpe > 0.**
+3. **Parameter sensitivity ±10 %.** A small parameter change must not make performance collapse.
+4. **Deflated Sharpe ratio ≥ 0.90** (Bailey & López de Prado 2014). It corrects the Sharpe for the **total number of combinations ever tested**, so the bar rises with every trial. Failed runs count too.
+5. **Validation pass**, run once.
 
-1. **Min. 30 Trades** — weniger ist statistisch bedeutungslos.
-2. **OOS-Sharpe > 0** — muss out-of-sample überhaupt Geld verdienen.
-3. **Parameter-Sensitivität ±10%** — bei kleiner Parameteränderung darf die
-   Performance nicht kollabieren, sonst ist der „Edge" eine Zufallsspitze.
-4. **Deflated Sharpe Ratio ≥ 0.90** (Bailey & López de Prado 2014) — korrigiert
-   den Sharpe für die **Gesamtzahl aller je getesteten Kombinationen**. Mit
-   jedem Versuch steigt die Latte. Deshalb werden auch **gescheiterte Runs
-   vollständig gezählt** — sie sind Teil der Statistik, nicht Müll.
-5. **Validation-Pass** — erst danach der einmalige Validation-Durchlauf.
+## Why failed runs matter
 
-## Warum gescheiterte Runs genauso wichtig sind
+A rejected run is not wasted. It correctly raises the deflated-Sharpe bar for every later run, and it documents what does *not* work, the most valuable and most often hidden part of trading research. Every run, pass or fail, produces a full artifact with the hypothesis, the parameter space, the choice per fold, every gate decision and the complete trade list.
 
-Ein rejecteter Run ist kein verschwendeter Run. Er (a) erhöht korrekt die
-Deflated-Sharpe-Latte für alle folgenden, und (b) ist ehrliche Dokumentation
-dessen, was *nicht* funktioniert — der wertvollste und meist verschwiegene Teil
-jeder Trading-Forschung. Jeder Run, ob Pass oder Fail, erzeugt ein
-vollständiges Artefakt (`runs/artifacts/<run>/report.md`) mit Hypothese,
-getestetem Parameterraum, Fold-Auswahl, jeder Gate-Entscheidung — und einer
-**Trade-Liste** (`trades.csv`): jeder einzelne Trade mit Seite, Ein- und
-Ausstiegszeit, Preisen und Return. Damit ist transparent, *was* genau *wann*
-gehandelt wurde, nicht nur die aggregierte Kennzahl.
+## Costs and data
 
-## Vom Research zum Geld (Phasen)
+Binance public OHLCV, cached as Parquet. Backtest costs: 0.10 % fees + 0.05 % slippage per side. All runs are stored in SQLite (`db/runs.db`).
 
-- **Phase A (jetzt):** reiner Research-/Backtest-Modus. Findet die Methodik
-  robuste Kandidaten? Kein Geld, kein Paper-Trading.
-- **Phase B (später):** Die 2–3 Kandidaten, die *alles* überlebt haben, gehen in
-  den Forward-Test (Paper/minimal live). Erst hier wird der Holdout geöffnet.
-- **Danach ggf.:** Signale (kein Auto-Trading) für einen Funded Account
-  (Breakout Prop). Breakout erlaubt fast alle Cryptos — deshalb testen wir
-  Kandidaten cross-asset (BTC/ETH/SOL/BNB/XRP) als Robustheitsnachweis.
+## Outcome
 
-Der Übergang von Phase zu Phase ist an *Evidenz* geknüpft, nicht an Hoffnung.
-Wenn nichts die Gates überlebt, ist das ein valides und teilbares Ergebnis:
-„Auf diesem Strategieraum, mit ehrlicher Methodik, kein nachweisbarer Edge."
-
-## Reproduzierbarkeit
-
-```powershell
-.venv\Scripts\python -m src.agent.batch --batch 1   # ganzer Batch + RESULTS.md
-.venv\Scripts\python -m src.agent.report            # Roh-Übersicht aus der DB
-```
-
-Alle Runs liegen in `db/runs.db` (SQLite), alle Artefakte unter
-`runs/artifacts/`. Daten: Binance public OHLCV, gecacht als Parquet. Kosten im
-Backtest: 0,10% Fees + 0,05% Slippage pro Seite (konservativ).
+The first strategy that passed every gate (TrendPocket, +93 % out of sample on validation) only broke even on the locked holdout: see [HOLDOUT_RESULT.md](HOLDOUT_RESULT.md). That result led to the later work on structural entries, a hard-enforced stop and the confluence strategy described in the [README](../README.md).

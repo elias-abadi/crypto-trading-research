@@ -1,0 +1,1796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agent Lab — Quant Test Environment</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Cpath d='M5 22 L11 14 L16 18 L22 9 L27 12' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #000; --panel: #060606; --panel2: #0b0b0b; --border: #1e1e1e;
+    --text: #f2f2f2; --muted: #8a8a8a; --up: #3fb950; --down: #f85149; --accent: #fff;
+    --font: 'Inter', -apple-system, Segoe UI, sans-serif;
+    --mono: 'JetBrains Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #222; }
+  ::-webkit-scrollbar-thumb:hover { background: #333; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 13px/1.45 var(--font); height: 100vh;
+         display: flex; flex-direction: column; overflow: hidden; }
+  .card, .tool, .ghost, button, select, input, .chip, .toolbar { border-radius: 0 !important; }
+  .card { transition: border-color .15s ease; }
+  .card:hover { border-color: #2e2e2e; }
+  header { display: flex; align-items: center; gap: 12px; padding: 11px 18px;
+           border-bottom: 1px solid var(--border); background: var(--bg); flex: 0 0 auto; }
+  header h1 { font-size: 14px; font-weight: 800; margin: 0; letter-spacing: 3px;
+              text-transform: uppercase; white-space: nowrap; }
+  header h1 small { display: block; font-size: 8px; font-weight: 500; letter-spacing: 2px;
+              color: var(--muted); margin-top: 1px; }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--border);
+           border-radius: 6px; padding: 6px 8px; font-size: 13px; font-weight: 600; }
+  .price { font-size: 22px; font-weight: 700; font-family: var(--mono); }
+  .price.up { color: var(--up); } .price.down { color: var(--down); }
+  .status { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.7); }
+  .dot.off  { background: #444; }
+  .bt-badge { font-size: 10px; padding: 3px 8px; background: #fff; color: #000; font-weight: 800; letter-spacing: 1.5px; }
+  main { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0,1fr) 360px;
+         grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  .left { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  #chart { min-height: 0; }
+  aside { border-left: 1px solid var(--border); background: var(--panel);
+          padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  /* large data block below the chart (backtest): makes the chart smaller */
+  .databar { flex: 0 0 auto; height: 44vh; max-height: 480px; min-height: 220px;
+             border-top: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .databar-head { display: flex; align-items: center; justify-content: space-between;
+             padding: 9px 14px; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+  .databar-head .t { font-size: 12px; font-weight: 700; letter-spacing: .3px; }
+  .databar-body { overflow: auto; flex: 1 1 auto; padding: 0 6px; }
+  /* Breite Trade-Tabelle */
+  table.wide { font-size: 12.5px; }
+  table.wide th { position: sticky; top: 0; background: var(--panel); z-index: 1; padding: 8px 10px; white-space: nowrap; }
+  table.wide td { padding: 7px 10px; white-space: nowrap; }
+  table.wide tr.clk:hover td { background: rgba(255,255,255,.06); }
+  .num { text-align: right; }
+  .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .6px;
+             color: var(--muted); margin: 0 0 10px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .eq { font-size: 24px; font-weight: 700; font-family: var(--mono); }
+  .row { display: flex; justify-content: space-between; font-size: 13px; margin-top: 6px; }
+  .row .k { color: var(--muted); }
+  .pos { color: var(--up); } .neg { color: var(--down); }
+  #eqchart, #btEqchart { height: 74px; margin-top: 10px; }
+  label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 3px; }
+  input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+          border-radius: 6px; padding: 7px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  input[type=date] { color-scheme: dark; }
+  .form-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .btns { display: flex; gap: 8px; margin-top: 8px; }
+  button { flex: 1; border: none; border-radius: 4px; padding: 9px; font-weight: 700; font-size: 13px; cursor: pointer; color: #fff; }
+  button:disabled { opacity: .6; cursor: default; }
+  .buy { background: var(--up); color: #000; } .sell { background: var(--down); color: #000; }
+  .run { background: #fff; color: #000; letter-spacing: .5px; }
+  .ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); flex: 0 0 auto; padding: 6px 10px; font-weight: 500; }
+  .ghost:hover { border-color: #555; color: var(--text); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { font-size: 11px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 2px;
+          cursor: pointer; color: var(--muted); user-select: none; }
+  .chip.on { background: #fff; border-color: #fff; color: #000; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px; border-bottom: 1px solid var(--border); }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: var(--text); }
+  td { padding: 6px 4px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 11.5px; }
+  tr.clk { cursor: pointer; } tr.clk:hover td { background: rgba(255,255,255,.06); }
+  .x { color: var(--down); cursor: pointer; font-weight: 700; }
+  .empty { color: var(--muted); font-size: 12px; padding: 8px 0; }
+  .tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--border); color: var(--muted); }
+  .hero { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 4px; flex-wrap: wrap; }
+  .hero-main { font-size: 26px; font-weight: 700; font-family: var(--mono); }
+  .hero-sub { color: var(--muted); font-size: 12px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 10px; }
+  .stats .k { color: var(--muted); font-size: 11px; }
+  .stats .v { font-weight: 600; font-family: var(--mono); font-size: 14px; }
+  /* Fokus-KPI-Block */
+  .kpi { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+  .kpi .hero-main { font-size: 34px; }
+  .kpi .stats { grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 12px;
+                border-top: 1px solid var(--border); padding-top: 12px; }
+  .kpi .stats .v { font-size: 16px; }
+  .kpi .stats .k { font-size: 10px; text-transform: uppercase; letter-spacing: .4px; }
+  .feed { display: flex; flex-direction: column; gap: 7px; max-height: 240px; overflow-y: auto; }
+  .sig { border-left: 3px solid var(--border); padding: 5px 8px; background: var(--bg); border-radius: 4px; font-size: 12px; }
+  .sig.long { border-left-color: var(--up); } .sig.short { border-left-color: var(--down); }
+  .sig .sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .sig.rejected { opacity: .55; }
+  .scroll { max-height: 240px; overflow-y: auto; }
+  .clickable { cursor: pointer; }
+
+  /* chart area with floating toolbar */
+  .chartwrap { position: relative; flex: 1 1 auto; min-height: 120px; }
+  #chart { position: absolute; inset: 0; }
+  .toolbar { position: absolute; top: 10px; left: 10px; z-index: 5; display: flex; gap: 6px;
+             background: rgba(0,0,0,.85); border: 1px solid var(--border); border-radius: 8px;
+             padding: 5px; backdrop-filter: blur(6px); }
+  .tool { border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer;
+          border-radius: 6px; padding: 5px 9px; font-size: 12px; font-weight: 600; line-height: 1; flex: 0 0 auto; }
+  .tool:hover { color: var(--text); background: rgba(255,255,255,.08); }
+  .tool.on { color: var(--accent); border-color: var(--accent); background: rgba(255,255,255,.14); }
+  .measure-badge { position: absolute; z-index: 6; pointer-events: none; background: rgba(13,17,23,.92);
+          border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 11px;
+          font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; display: none; }
+
+  /* Segmented control (Fixed/Risk, Live/Backtest etc.) */
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 8px; border-radius: 0; }
+  .seg button.on { background: rgba(255,255,255,.14); color: var(--accent); }
+
+  /* Funded */
+  .verdict { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .pill { font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 3px 9px; border-radius: 12px; text-transform: uppercase; }
+  .pill.pass { background: rgba(63,185,80,.18); color: var(--up); }
+  .pill.fail { background: rgba(248,81,73,.18); color: var(--down); }
+  .pill.open { background: rgba(138,138,138,.18); color: var(--muted); }
+  .bar { height: 6px; background: var(--bg); border-radius: 4px; overflow: hidden; margin: 4px 0 2px; }
+  .bar > span { display: block; height: 100%; border-radius: 4px; }
+  .mini-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 8px; }
+  /* Databar-Tabs */
+  .dtabs { display: flex; gap: 2px; }
+  .dtab { background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 700;
+          padding: 6px 12px; cursor: pointer; border-bottom: 2px solid transparent; border-radius: 0; flex: 0 0 auto;
+          text-transform: uppercase; letter-spacing: 1px; }
+  .dtab.on { color: #fff; border-bottom-color: #fff; }
+  .chipgroup-label { width: 100%; font-size: 9px; letter-spacing: 1.2px; text-transform: uppercase;
+                     color: var(--muted); margin: 6px 0 2px; }
+  /* Analytics-Grid */
+  .agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1px;
+           background: var(--border); border: 1px solid var(--border); margin: 12px; }
+  .agrid .tile { background: var(--bg); padding: 12px 14px; }
+  .agrid .tv { font-size: 21px; font-weight: 700; font-family: var(--mono); }
+  .agrid .tk { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 1.2px; margin-top: 3px; }
+  .ana2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 12px 12px; }
+  .anabox { border: 1px solid var(--border); background: var(--bg); padding: 12px 14px; }
+  .anabox .bt { font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  /* R-Histogramm */
+  .histo { display: flex; align-items: flex-end; gap: 2px; height: 110px; }
+  .histo .hb { flex: 1; background: #fff; min-height: 1px; opacity: .92; }
+  .histo .hb.negr { background: #555; }
+  .histo-x { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted);
+             font-family: var(--mono); margin-top: 5px; }
+  /* Monats-Heatmap */
+  table.heat { font-size: 11px; }
+  table.heat th { font-size: 9px; text-transform: uppercase; letter-spacing: .5px; padding: 4px 2px; text-align: center; border: none; }
+  table.heat td { text-align: center; padding: 6px 2px; border: 1px solid var(--bg); font-size: 10.5px; }
+  details.cfg > summary { cursor: pointer; color: var(--muted); font-size: 11px; list-style: none; user-select: none; }
+  details.cfg > summary::-webkit-details-marker { display: none; }
+  .num2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .num2 .k { font-size: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agent Lab<small>Quant Test Environment</small></h1>
+  <select id="symSel"></select>
+  <select id="tfSel"></select>
+  <select id="agentSel" title="Active agent (strategy file)"></select>
+  <button class="tool" id="agentReload" title="Reload agents" onclick="reloadAgents()">⟳</button>
+  <button class="tool" id="upBtn" title="Upload an agent script (.py)" onclick="el('upFile').click()">⤒ Upload</button>
+  <input id="upFile" type="file" accept=".py" style="display:none" onchange="uploadAgent(this)">
+  <span class="bt-badge" id="modeBadge" style="display:none">BACKTEST</span>
+  <div class="price" id="price">–</div>
+  <div class="status"><span class="dot off" id="dot"></span><span id="statusText">connecting…</span></div>
+</header>
+
+<main>
+  <div class="left">
+  <div class="chartwrap">
+    <div id="chart"></div>
+    <div class="toolbar">
+      <button class="tool" id="tMeasure" title="Ruler: drag to measure" onclick="toggleMeasure()">📏 Ruler</button>
+      <button class="tool" id="tEma1" title="EMA 20" onclick="toggleInd('ema1',this)">EMA20</button>
+      <button class="tool" id="tEma2" title="EMA 50" onclick="toggleInd('ema2',this)">EMA50</button>
+      <button class="tool" id="tBB" title="Bollinger bands (20, 2σ)" onclick="toggleInd('bb',this)">BB</button>
+      <button class="tool" id="tVwap" title="VWAP (anchored at window start)" onclick="toggleInd('vwap',this)">VWAP</button>
+      <button class="tool" id="tRsi" title="RSI (14), subpane" onclick="toggleInd('rsi',this)">RSI</button>
+      <button class="tool" id="tVol" title="Volume" onclick="toggleInd('vol',this)">Vol</button>
+      <button class="tool on" id="tLog" title="Logarithmic price scale" onclick="toggleLog()">Log</button>
+    </div>
+    <div class="measure-badge" id="measureBadge"></div>
+  </div>
+  <div class="databar bt-only" id="dataBar" style="display:none">
+    <div class="databar-head">
+      <div class="dtabs">
+        <button class="dtab on" data-t="analytics" onclick="setDataTab('analytics')">Analytics</button>
+        <button class="dtab" data-t="trades" onclick="setDataTab('trades')">Trades <span class="tag" id="btTradeCount"></span></button>
+        <button class="dtab" data-t="board" onclick="setDataTab('board')">Leaderboard</button>
+        <button class="dtab" data-t="robust" onclick="setDataTab('robust')">Robustness</button>
+        <button class="dtab" data-t="finder" onclick="setDataTab('finder')">🎯 Finder</button>
+      </div>
+      <button class="ghost" onclick="exportCSV()">CSV ⤓ Export</button>
+    </div>
+    <div class="databar-body" id="btTrades"></div>
+  </div>
+  </div>
+
+  <aside>
+    <!-- backtest controls (always visible) -->
+    <div class="card">
+      <h2>Backtest <button class="ghost" id="liveBtn" onclick="goLive()" style="display:none">← Live</button></h2>
+      <div class="form-row">
+        <div style="flex:1"><label>From</label><input id="btFrom" type="date" /></div>
+        <div style="flex:1"><label>To</label><input id="btTo" type="date" /></div>
+      </div>
+      <label>Markets</label>
+      <div class="chips" id="btChips"></div>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <button class="ghost" onclick="btAll()">All</button>
+        <button class="ghost" onclick="btNone()">None</button>
+        <button class="run" id="btRun" onclick="runBacktest()">Run</button>
+      </div>
+      <button class="ghost" style="width:100%;margin-top:8px;color:var(--text);border-color:#444"
+        onclick="runFinder()">🎯 Strategy finder: find the best strategy for my selection</button>
+    </div>
+
+    <!-- result (focus KPIs, right below the controls) -->
+    <div class="card bt-only kpi" id="analyticsCard" style="display:none">
+      <h2>Result · <span id="anScope"></span>
+        <button class="ghost" id="btBack" onclick="backToPortfolio()" style="display:none">← Overview</button></h2>
+      <div class="hero"><span class="hero-main" id="anReturn">–</span><span class="hero-sub" id="anEquity"></span></div>
+      <div class="stats" id="anGrid"></div>
+      <div id="btEqchart"></div>
+    </div>
+
+    <!-- Funded / Prop-Firm-Simulation -->
+    <div class="card">
+      <h2>Funded-Simulation
+        <label style="margin:0;text-transform:none;letter-spacing:0;display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text)">
+          <input type="checkbox" id="fundedOn" style="width:auto" onchange="onFundedToggle()"> active</label>
+      </h2>
+      <div id="fundedCfg" style="display:none">
+        <label>Preset</label>
+        <select id="fpPreset" onchange="applyPreset()" style="width:100%"></select>
+        <div class="num2">
+          <div><label>Capital ($)</label><input id="fpBal" type="number" step="500"></div>
+          <div><label>Profit target %</label><input id="fpTarget" type="number" step="0.5"></div>
+          <div><label>Max Drawdown %</label><input id="fpDD" type="number" step="0.5"></div>
+          <div><label>Daily Loss %</label><input id="fpDaily" type="number" step="0.5"></div>
+          <div><label>Lev BTC/ETH</label><input id="fpLevMaj" type="number" step="1"></div>
+          <div><label>Lev Altcoins</label><input id="fpLevAlt" type="number" step="1"></div>
+        </div>
+        <label style="margin-top:8px;display:flex;align-items:center;gap:5px;text-transform:none;letter-spacing:0">
+          <input type="checkbox" id="fpTrail" style="width:auto" checked> Trailing drawdown (from peak)</label>
+        <div class="mini-row" style="color:var(--muted)">Daily-loss reset 00:30 UTC · the result appears after “Run”.</div>
+      </div>
+    </div>
+
+    <!-- strategy builder: indicator -> agent -->
+    <div class="card">
+      <h2>Strategy builder</h2>
+      <details class="cfg">
+        <summary>Turn an indicator into a strategy, no code ▾</summary>
+        <div style="margin-top:8px">
+          <label>Name</label>
+          <input id="sbName" placeholder="e.g. rsi_dip" />
+          <div class="num2">
+            <div><label>Indicator</label>
+              <select id="sbInd" style="width:100%" onchange="sbIndChange()">
+                <option value="rsi">RSI</option>
+                <option value="stoch">Stochastic %K</option>
+                <option value="cci">CCI</option>
+                <option value="willr">Williams %R</option>
+                <option value="bbpct">Bollinger %b</option>
+                <option value="macdh">MACD histogram</option>
+                <option value="emax">EMA cross</option>
+                <option value="donchian">Donchian breakout</option>
+              </select></div>
+            <div><label>Signal logic</label>
+              <select id="sbMode" style="width:100%">
+                <option value="meanrev">Mean reversion (below level = long)</option>
+                <option value="momentum">Momentum (above level = long)</option>
+              </select></div>
+            <div><label>Period</label><input id="sbPeriod" type="number" value="14" /></div>
+            <div id="sbP2Box" style="display:none"><label>Period 2 (slow)</label><input id="sbPeriod2" type="number" value="50" /></div>
+            <div id="sbLvlBox"><label>Level (Long)</label><input id="sbLevel" type="number" value="30" step="1" /></div>
+            <div><label>Trend filter</label>
+              <select id="sbFilter" style="width:100%">
+                <option value="ema200">EMA(200)</option>
+                <option value="sma200">SMA(200)</option>
+                <option value="adx25">ADX(14) &gt; 25</option>
+                <option value="none">none</option>
+              </select></div>
+            <div><label>Side</label>
+              <select id="sbDir" style="width:100%">
+                <option value="both">Long + Short</option>
+                <option value="long">long only</option>
+                <option value="short">short only</option>
+              </select></div>
+            <div><label>Stop (×ATR)</label><input id="sbSl" type="number" value="2" step="0.5" /></div>
+            <div><label>R:R Target</label><input id="sbRr" type="number" value="2" step="0.5" /></div>
+            <div><label>Bias exit EMA (0=off)</label><input id="sbBias" type="number" value="50" step="10" /></div>
+          </div>
+          <button class="run" style="width:100%;margin-top:10px" id="sbGo" onclick="buildStrategy()">⚙ Create &amp; test</button>
+          <div class="mini-row">The short level is mirrored automatically · the file goes to agents/ and can be edited.</div>
+        </div>
+      </details>
+    </div>
+
+    <!-- parameter tuning of the active agent -->
+    <div class="card">
+      <h2>Parameter <span class="tag" id="prmAgent"></span></h2>
+      <details class="cfg" id="prmDetails">
+        <summary>Override P parameters for the next run ▾</summary>
+        <div class="num2" id="prmGrid" style="margin-top:8px"></div>
+        <label style="margin-top:8px;display:flex;align-items:center;gap:5px;text-transform:none;letter-spacing:0">
+          <input type="checkbox" id="prmOn" style="width:auto"> Override active (applies to “Run”)</label>
+        <div class="mini-row">⚠ Every tuning run counts as a trial: multiple-comparison trap.</div>
+      </details>
+    </div>
+
+    <div class="card bt-only" id="fundedResult" style="display:none">
+      <h2>Funded result</h2>
+      <div class="verdict" id="fvVerdict"></div>
+      <div id="fvBars"></div>
+      <div class="stats" id="fvGrid" style="margin-top:10px"></div>
+      <div id="fvCampaign"></div>
+    </div>
+
+    <div class="card" id="pfCard" style="display:none">
+      <h2>By market</h2>
+      <div class="scroll" id="perSym"></div>
+    </div>
+
+    <div class="card" id="detailCard" style="display:none">
+      <h2>Trade detail</h2>
+      <div class="stats" id="detailGrid"></div>
+    </div>
+
+    <!-- Live-Karten -->
+    <div class="card live-only">
+      <h2>Paper account</h2>
+      <div class="eq" id="equity">–</div>
+      <div class="row"><span class="k">Return</span><span id="retpct">–</span></div>
+      <div class="row"><span class="k">Realized</span><span id="realized">–</span></div>
+      <div class="row"><span class="k">Unrealized</span><span id="unreal">–</span></div>
+      <div class="row"><span class="k">Fees</span><span id="fees">–</span></div>
+      <div id="eqchart"></div>
+    </div>
+    <div class="card live-only">
+      <h2>Agent signals</h2>
+      <div class="feed" id="feed"><div class="empty">no signals yet</div></div>
+    </div>
+    <div class="card live-only">
+      <h2>Open positions</h2>
+      <div id="positions"><div class="empty">none</div></div>
+    </div>
+    <div class="card live-only">
+      <h2>Manual order (paper)</h2>
+      <div class="seg" id="sizeMode">
+        <button class="on" data-m="risk" onclick="setSizeMode('risk')">Risk %</button>
+        <button data-m="fixed" onclick="setSizeMode('fixed')">Fix USD</button>
+      </div>
+      <div class="form-row" style="margin-top:8px">
+        <div style="flex:1" id="riskBox"><label>Risk % of account</label><input id="riskPct" type="number" value="0.25" min="0.01" step="0.05" oninput="recalcSize()" /></div>
+        <div style="flex:1" id="fixedBox" style="display:none"><label>Size (USD)</label><input id="size" type="number" value="500" min="1" step="50" oninput="recalcSize()" /></div>
+      </div>
+      <div class="form-row">
+        <div style="flex:1"><label>Stop loss</label><input id="sl" type="number" step="0.01" placeholder="—" oninput="recalcSize()" /></div>
+        <div style="flex:1"><label>Take profit</label><input id="tp" type="number" step="0.01" placeholder="—" /></div>
+      </div>
+      <div class="mini-row" id="sizeInfo" style="color:var(--muted)">Size: – · Risk: –</div>
+      <div class="btns"><button class="buy" onclick="order('long')">Long</button><button class="sell" onclick="order('short')">Short</button></div>
+    </div>
+    <div class="card live-only">
+      <h2>Reset account</h2>
+      <div class="form-row"><input id="startbal" type="number" value="5000" step="500" /><button class="ghost" onclick="resetAccount()">Reset</button></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const API = location.origin;
+const el = (id) => document.getElementById(id);
+const fmt = (v, d=2) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const signed = (v) => (v >= 0 ? '+' : '') + fmt(v);
+const short = (s) => s.replace('USDT', '');
+const TF_SEC = { '1m':60, '5m':300, '15m':900, '30m':1800, '1h':3600, '2h':7200, '4h':14400,
+  '6h':21600, '8h':28800, '12h':43200, '1d':86400, '3d':259200, '1w':604800, '1M':2592000 };
+const tfLabel = (t) => t;
+
+let symbol = 'BTCUSDT', tf = '4h', mode = 'live', agent = null;
+let lastClose = null, lastBar = null, priceLines = [], lastAccount = null;
+let selectedBt = new Set(['BTCUSDT']);
+let btData = null, lastMulti = [];
+let sizeMode = 'risk';
+let curCandles = [];                 // current candles (for indicators)
+let indOn = { ema1: false, ema2: false, bb: false, vwap: false, rsi: false, vol: false };
+let fundedPresets = {};
+
+// ---- Charts ----
+const chart = LightweightCharts.createChart(el('chart'), {
+  autoSize: true,
+  layout: { background: { color: '#000000' }, textColor: '#8a8a8a' },
+  grid: { vertLines: { color: '#0f0f0f' }, horzLines: { color: '#0f0f0f' } },
+  timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#222222' },
+  rightPriceScale: { borderColor: '#222222' },
+  crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+});
+// Monochrome Candles: hollow (schwarz gefuellt, weisser Rand) = up, solid weiss = down
+const candleSeries = chart.addCandlestickSeries({
+  upColor: '#000000', downColor: '#e8e8e8', borderUpColor: '#e8e8e8',
+  borderDownColor: '#e8e8e8', wickUpColor: '#bbbbbb', wickDownColor: '#bbbbbb' });
+const portfolioSeries = chart.addAreaSeries({ lineColor: '#ffffff',
+  topColor: 'rgba(255,255,255,.16)', bottomColor: 'rgba(255,255,255,0)', lineWidth: 2, priceLineVisible: false });
+
+// Indikatoren
+const emaSeries = {
+  ema1: chart.addLineSeries({ color: '#ffffff', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
+  ema2: chart.addLineSeries({ color: '#5a5a5a', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
+};
+const volSeries = chart.addHistogramSeries({ priceScaleId: 'vol', priceLineVisible: false, lastValueVisible: false });
+chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+// Bollinger (20, 2σ) — drei graue Linien
+const bbOpts = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+const bbSeries = {
+  up: chart.addLineSeries({ color: '#4a4a4a', ...bbOpts }),
+  mid: chart.addLineSeries({ color: '#777777', lineStyle: LightweightCharts.LineStyle.Dashed, ...bbOpts }),
+  lo: chart.addLineSeries({ color: '#4a4a4a', ...bbOpts }),
+};
+// VWAP, anchored at the window start
+const vwapSeries = chart.addLineSeries({ color: '#c9c9c9', lineWidth: 1.5,
+  lineStyle: LightweightCharts.LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+// RSI(14, Wilder) — eigenes Unterpane via Overlay-Skala
+const rsiSeries = chart.addLineSeries({ priceScaleId: 'rsi', color: '#ffffff', lineWidth: 1.2,
+  priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+chart.priceScale('rsi').applyOptions({ scaleMargins: { top: 0.78, bottom: 0.02 } });
+// agent inner view (optional indicator() hook of the agent, e.g. the analog consensus
+// of the pattern matcher): same subpane layout, only filled in the backtest
+const agentIndSeries = chart.addLineSeries({ priceScaleId: 'agentind', color: '#9a9a9a', lineWidth: 1.2,
+  lineStyle: LightweightCharts.LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+chart.priceScale('agentind').applyOptions({ scaleMargins: { top: 0.80, bottom: 0 } });
+
+function bbCalc(c, len = 20, dev = 2) {
+  const out = [];
+  for (let i = 0; i < c.length; i++) {
+    if (i < len - 1) { out.push(null); continue; }
+    let s = 0; for (let j = i - len + 1; j <= i; j++) s += c[j].close;
+    const m = s / len;
+    let v = 0; for (let j = i - len + 1; j <= i; j++) v += (c[j].close - m) ** 2;
+    const sd = Math.sqrt(v / len);
+    out.push({ up: m + dev * sd, mid: m, lo: m - dev * sd });
+  }
+  return out;
+}
+function vwapCalc(c) {
+  let pv = 0, vv = 0;
+  return c.map(x => {
+    const tp = (x.high + x.low + x.close) / 3, v = x.volume || 0;
+    pv += tp * v; vv += v;
+    return vv > 0 ? pv / vv : tp;
+  });
+}
+function rsiCalc(c, len = 14) {
+  const out = [null]; let up = 0, dn = 0;
+  for (let i = 1; i < c.length; i++) {
+    const d = c[i].close - c[i - 1].close;
+    const g = Math.max(d, 0), l = Math.max(-d, 0);
+    if (i <= len) { up += g / len; dn += l / len; out.push(null); continue; }
+    up = (up * (len - 1) + g) / len; dn = (dn * (len - 1) + l) / len;
+    out.push(dn === 0 ? 100 : 100 - 100 / (1 + up / dn));
+  }
+  return out;
+}
+
+function emaCalc(vals, span) {
+  const k = 2 / (span + 1); const out = []; let prev = null;
+  for (const v of vals) { prev = prev === null ? v : v * k + prev * (1 - k); out.push(prev); }
+  return out;
+}
+function renderIndicators() {
+  const c = curCandles;
+  if (indOn.ema1 && c.length) emaSeries.ema1.setData(c.map((x, i) => ({ time: x.time, value: emaCalc(c.map(y => y.close), 20)[i] })));
+  else emaSeries.ema1.setData([]);
+  if (indOn.ema2 && c.length) emaSeries.ema2.setData(c.map((x, i) => ({ time: x.time, value: emaCalc(c.map(y => y.close), 50)[i] })));
+  else emaSeries.ema2.setData([]);
+  if (indOn.bb && c.length) {
+    const bb = bbCalc(c);
+    const pick = (k) => c.map((x, i) => bb[i] ? { time: x.time, value: bb[i][k] } : null).filter(Boolean);
+    bbSeries.up.setData(pick('up')); bbSeries.mid.setData(pick('mid')); bbSeries.lo.setData(pick('lo'));
+  } else { bbSeries.up.setData([]); bbSeries.mid.setData([]); bbSeries.lo.setData([]); }
+  if (indOn.vwap && c.length) {
+    const vw = vwapCalc(c);
+    vwapSeries.setData(c.map((x, i) => ({ time: x.time, value: vw[i] })));
+  } else vwapSeries.setData([]);
+  if (indOn.rsi && c.length) {
+    const rs = rsiCalc(c);
+    rsiSeries.setData(c.map((x, i) => rs[i] == null ? null : { time: x.time, value: rs[i] }).filter(Boolean));
+  } else rsiSeries.setData([]);
+  if (indOn.vol && c.length) volSeries.setData(c.map(x => ({ time: x.time, value: x.volume || 0,
+    color: x.close >= x.open ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.14)' })));
+  else volSeries.setData([]);
+}
+function toggleInd(key, btn) { indOn[key] = !indOn[key]; btn.classList.toggle('on', indOn[key]); renderIndicators(); }
+
+// ---- trade zone (box from entry to exit with TP/SL zones) ----
+const tradeZone = {
+  _p: null, _chart: null, _series: null, _req: null,
+  attached(p) { this._chart = p.chart; this._series = p.series; this._req = p.requestUpdate; },
+  detached() {},
+  updateAllViews() {},
+  set(z) { this._p = z; if (this._req) this._req(); },
+  paneViews() {
+    const s = this;
+    return [{
+      zOrder() { return 'bottom'; },
+      renderer() {
+        return {
+          draw(ctx) {
+            if (!s._p) return;
+            if (ctx.useMediaCoordinateSpace) {
+              ctx.useMediaCoordinateSpace(({ context }) => s.drawInternal(context));
+            } else {
+              s.drawInternal(ctx);
+            }
+          }
+        };
+      }
+    }];
+  },
+  drawInternal(ctx) {
+    const ts = this._chart.timeScale();
+    const x1 = ts.timeToCoordinate(this._p.t1), x2 = ts.timeToCoordinate(this._p.t2);
+    const yE = this._series.priceToCoordinate(this._p.entry);
+    const yT = this._series.priceToCoordinate(this._p.target);
+    const yS = this._series.priceToCoordinate(this._p.stop);
+    if ([x1, x2, yE, yT, yS].some(v => v == null)) return;
+    const xL = Math.min(x1, x2), xR = Math.max(x1, x2), w = Math.max(xR - xL, 2);
+    ctx.fillStyle = 'rgba(63,185,80,.16)'; ctx.fillRect(xL, Math.min(yE, yT), w, Math.abs(yE - yT));
+    ctx.fillStyle = 'rgba(248,81,73,.14)'; ctx.fillRect(xL, Math.min(yE, yS), w, Math.abs(yE - yS));
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#3fb950'; ctx.beginPath(); ctx.moveTo(xL, yT); ctx.lineTo(xR, yT); ctx.stroke();
+    ctx.strokeStyle = '#f85149'; ctx.beginPath(); ctx.moveTo(xL, yS); ctx.lineTo(xR, yS); ctx.stroke();
+    ctx.setLineDash([4, 3]); ctx.lineWidth = 1; ctx.strokeStyle = '#ffffff';
+    ctx.beginPath(); ctx.moveTo(xL, yE); ctx.lineTo(xR, yE); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(138,138,138,.55)'; ctx.beginPath();
+    ctx.moveTo(xL, Math.min(yT, yS)); ctx.lineTo(xL, Math.max(yT, yS));
+    ctx.moveTo(xR, Math.min(yT, yS)); ctx.lineTo(xR, Math.max(yT, yS)); ctx.stroke();
+  }
+};
+let zoneOk = false;
+try { candleSeries.attachPrimitive(tradeZone); zoneOk = true; } catch (e) { zoneOk = false; }
+
+// ---- ruler / measure tool ----
+const measure = {
+  p1: null, p2: null, active: false, _chart: null, _series: null, _req: null,
+  attached(p) { this._chart = p.chart; this._series = p.series; this._req = p.requestUpdate; },
+  detached() {}, updateAllViews() {},
+  set(p1, p2) { this.p1 = p1; this.p2 = p2; if (this._req) this._req(); },
+  clear() { this.p1 = this.p2 = null; el('measureBadge').style.display = 'none'; if (this._req) this._req(); },
+  paneViews() {
+    const s = this;
+    return [{ zOrder() { return 'top'; }, renderer() { return { draw(ctx) {
+      if (!s.p1 || !s.p2) return;
+      const fn = (c) => (ctx.useMediaCoordinateSpace ? ctx.useMediaCoordinateSpace(({ context }) => c(context)) : c(ctx));
+      fn((g) => s.drawInternal(g));
+    } }; } }];
+  },
+  drawInternal(ctx) {
+    const ts = this._chart.timeScale();
+    const x1 = ts.timeToCoordinate(this.p1.t), x2 = ts.timeToCoordinate(this.p2.t);
+    const y1 = this._series.priceToCoordinate(this.p1.p), y2 = this._series.priceToCoordinate(this.p2.p);
+    if ([x1, x2, y1, y2].some(v => v == null)) return;
+    const xL = Math.min(x1, x2), xR = Math.max(x1, x2), yT = Math.min(y1, y2), yB = Math.max(y1, y2);
+    const up = this.p2.p >= this.p1.p;
+    ctx.fillStyle = up ? 'rgba(63,185,80,.14)' : 'rgba(248,81,73,.14)';
+    ctx.fillRect(xL, yT, Math.max(xR - xL, 1), Math.max(yB - yT, 1));
+    ctx.strokeStyle = up ? '#3fb950' : '#f85149'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(xL, yT, Math.max(xR - xL, 1), Math.max(yB - yT, 1));
+    ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(230,237,243,.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
+  }
+};
+let measureOk = false;
+try { candleSeries.attachPrimitive(measure); measureOk = true; } catch (e) { measureOk = false; }
+
+function toggleMeasure() {
+  measure.active = !measure.active;
+  el('tMeasure').classList.toggle('on', measure.active);
+  el('chart').style.cursor = measure.active ? 'crosshair' : '';
+  chart.applyOptions({ handleScroll: !measure.active, handleScale: !measure.active });
+  if (!measure.active) measure.clear();
+}
+function measurePoint(e) {
+  const rect = el('chart').getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  const t = chart.timeScale().coordinateToTime(x);
+  const p = candleSeries.coordinateToPrice(y);
+  return (t == null || p == null) ? null : { t, p, x, y };
+}
+function updateMeasureBadge() {
+  if (!measure.p1 || !measure.p2) { el('measureBadge').style.display = 'none'; return; }
+  const dP = measure.p2.p - measure.p1.p, pct = (measure.p2.p / measure.p1.p - 1) * 100;
+  const bars = Math.round(Math.abs(measure.p2.t - measure.p1.t) / TF_SEC[tf]);
+  const hrs = Math.abs(measure.p2.t - measure.p1.t) / 3600;
+  const dur = hrs >= 48 ? (hrs / 24).toFixed(1) + ' d' : hrs.toFixed(1) + ' h';
+  const b = el('measureBadge'); const cls = dP >= 0 ? 'pos' : 'neg';
+  b.innerHTML = `<span class="${cls}">${signed(dP)} · ${signed(pct)}%</span><br>${bars} Bars · ${dur}`;
+  const rect = el('chart').getBoundingClientRect();
+  const x = chart.timeScale().timeToCoordinate(measure.p2.t);
+  const y = candleSeries.priceToCoordinate(measure.p2.p);
+  if (x == null || y == null) { b.style.display = 'none'; return; }
+  b.style.display = 'block';
+  b.style.left = Math.min(x + 12, rect.width - 130) + 'px';
+  b.style.top = Math.max(y - 34, 4) + 'px';
+}
+(function bindMeasure() {
+  const c = el('chart'); let down = false;
+  c.addEventListener('mousedown', (e) => {
+    if (!measure.active || !measureOk) return;
+    const pt = measurePoint(e); if (!pt) return;
+    down = true; measure.set(pt, pt); updateMeasureBadge();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!down) return;
+    const pt = measurePoint(e); if (!pt) return;
+    measure.set(measure.p1, pt); updateMeasureBadge();
+  });
+  window.addEventListener('mouseup', () => { down = false; });
+})();
+// keep badge/overlay in place on pan/zoom
+chart.timeScale().subscribeVisibleLogicalRangeChange(() => { if (measure.p1) updateMeasureBadge(); });
+
+function smallChart(id) {
+  const c = LightweightCharts.createChart(el(id), {
+    layout: { background: { color: 'transparent' }, textColor: '#8a8a8a', fontSize: 10 },
+    grid: { vertLines: { visible: false }, horzLines: { color: '#151515' } },
+    timeScale: { visible: false }, rightPriceScale: { borderVisible: false },
+    handleScroll: false, handleScale: false });
+  return { chart: c, series: c.addAreaSeries({ lineColor: '#ffffff', topColor: 'rgba(255,255,255,.18)',
+    bottomColor: 'rgba(255,255,255,0)', lineWidth: 2, priceLineVisible: false }) };
+}
+const eqMini = smallChart('eqchart');       // live
+const btEq = smallChart('btEqchart');        // backtest
+
+function resize() {
+  // autoSize handles main chart; manually size mini charts
+  eqMini.chart.applyOptions({ width: el('eqchart').clientWidth, height: el('eqchart').clientHeight });
+  btEq.chart.applyOptions({ width: el('btEqchart').clientWidth, height: el('btEqchart').clientHeight });
+}
+window.addEventListener('resize', resize);
+
+function setPrice(v) {
+  const p = el('price');
+  if (lastClose !== null) p.className = 'price ' + (v >= lastClose ? 'up' : 'down');
+  p.textContent = fmt(v); lastClose = v;
+}
+function setStatus(live, text) { el('dot').className = 'dot ' + (live ? 'live' : 'off'); el('statusText').textContent = text; }
+
+// ---- Mode ----
+function applyMode(m) {
+  mode = m;
+  document.querySelectorAll('.live-only').forEach(e => e.style.display = m === 'live' ? '' : 'none');
+  document.querySelectorAll('.bt-only').forEach(e => e.style.display = m === 'backtest' ? '' : 'none');
+  el('modeBadge').style.display = m === 'backtest' ? '' : 'none';
+  el('liveBtn').style.display = m === 'backtest' ? '' : 'none';
+  el('price').style.display = m === 'backtest' ? 'none' : '';   // live price only in live mode
+  if (m === 'live') { el('pfCard').style.display = 'none'; agentIndSeries.setData([]); }
+}
+
+// ---- Preislinien (Fokus) ----
+function clearLines() {
+  priceLines.forEach(l => candleSeries.removePriceLine(l)); priceLines = [];
+  if (zoneOk) tradeZone.set(null);
+  if (measureOk && measure.p1) measure.clear();   // clear the ruler overlay when data changes
+}
+function addLine(price, color, title, dashed=true) {
+  if (!price) return;
+  priceLines.push(candleSeries.createPriceLine({ price, color, title, axisLabelVisible: true,
+    lineWidth: dashed ? 1 : 2, lineStyle: dashed ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid }));
+}
+function focusTrade(t) {
+  if (mode !== 'backtest') return;
+  clearLines();
+  if (zoneOk) tradeZone.set({ t1: t.entry_time, t2: t.exit_time, entry: t.entry, target: t.target, stop: t.stop });
+  else { addLine(t.entry, '#ffffff', 'Entry', false); addLine(t.stop, '#f85149', 'SL'); addLine(t.target, '#3fb950', 'TP'); }
+  const span = Math.max((t.exit_time - t.entry_time), TF_SEC[tf] * 6);
+  chart.timeScale().setVisibleRange({ from: t.entry_time - span, to: t.exit_time + span });
+  chart.priceScale('right').applyOptions({ autoScale: true });
+  renderTradeDetail(t);
+}
+function renderTradeDetail(t) {
+  el('detailCard').style.display = '';
+  const cls = (v) => v >= 0 ? 'pos' : 'neg';
+  const cell = (k, v, c) => `<div><div class="k">${k}</div><div class="v ${c||''}">${v}</div></div>`;
+  el('detailGrid').innerHTML =
+      cell('Symbol', short(t.symbol)) + cell('Side', t.side, t.side === 'Long' ? 'pos' : 'neg')
+    + cell('Entry', fmt(t.entry)) + cell('Exit', fmt(t.exit))
+    + cell('Stop loss', fmt(t.stop), 'neg') + cell('Take profit', fmt(t.target), 'pos')
+    + cell('Return', signed(t.ret_pct) + ' %', cls(t.ret_pct)) + cell('R:R', t.rr ?? '–')
+    + cell('P&L (account)', signed(t.pnl_pct) + ' %', cls(t.pnl_pct)) + cell('Exit reason', t.exit_reason)
+    + cell('Duration', t.duration_h + ' h');
+}
+function exportCSV() {
+  if (!btData || !btData.trades || !btData.trades.length) { alert('No backtest with trades loaded'); return; }
+  const SEP = ';';                                   // semicolon separator (Excel in European locales)
+  const de = (v) => (v === null || v === undefined || v === '') ? '' : String(v).replace('.', ',');  // Dezimalkomma
+  const q = (v) => { const s = (v === null || v === undefined) ? '' : String(v);
+    return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const dt = (x) => { const d = new Date(x * 1000);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getUTCDate())}.${p(d.getUTCMonth()+1)}.${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`; };
+  const head = ['Symbol','Side','Entry (UTC)','Exit (UTC)','Entry','Exit','SL','TP','Return_%','PnL_%','RR','Duration_h','ExitReason'];
+  const rows = btData.trades.map(t => [
+    q(t.symbol), q(t.side), q(dt(t.entry_time)), q(dt(t.exit_time)),
+    de(t.entry), de(t.exit), de(t.stop), de(t.target),
+    de(t.ret_pct), de(t.pnl_pct), de(t.rr), de(t.duration_h), q(t.exit_reason)
+  ].join(SEP));
+  const from = el('btFrom').value, to = el('btTo').value;
+  const meta = `sep=${SEP}`;                          // Excel-Hint: Trennzeichen
+  const info = `# Agent=${btData.strategy||agent||'-'} TF=${tf} Von=${from} Bis=${to}`;
+  const csv = '﻿' + [meta, info, head.join(SEP), ...rows].join('\r\n');   // BOM + CRLF
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' }), url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url;
+  const scope = btData.mode === 'portfolio' ? `portfolio${btData.symbols.length}` : btData.symbol;
+  a.download = `backtest_${scope}_${tf}_${from}_${to}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+// ---- Backtest ----
+async function doBacktest(symbols) {
+  if (!symbols.length) { alert('Select at least 1 market'); return; }
+  const from = el('btFrom').value, to = el('btTo').value;
+  if (!from || !to) { alert('Select from/to'); return; }
+  const btn = el('btRun'); btn.disabled = true; btn.textContent = 'running …';
+  try {
+    const body = { symbols, tf, start: from, end: to, agent };
+    if (el('fundedOn').checked) body.funded = fundedParams();
+    const ovr = paramOverrides();
+    if (ovr) body.params = ovr;
+    const r = await fetch(`${API}/api/backtest`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) });
+    if (!r.ok) { alert('Backtest error: ' + (await r.json()).detail); return; }
+    const j = await r.json(); btData = j; applyMode('backtest');
+    if (j.mode === 'single') renderSingle(j); else { lastMulti = j.symbols; renderPortfolio(j); }
+    renderFunded(j.funded);
+    fetchTfScan();                       // load TF robustness automatically
+  } finally { btn.disabled = false; btn.textContent = 'Run'; }
+}
+
+// ---- Funded ----
+function fundedParams() {
+  return {
+    balance: parseFloat(el('fpBal').value) || 5000,
+    profit_target: (parseFloat(el('fpTarget').value) || 8) / 100,
+    max_drawdown: (parseFloat(el('fpDD').value) || 6) / 100,
+    daily_loss: (parseFloat(el('fpDaily').value) || 4) / 100,
+    lev_major: parseFloat(el('fpLevMaj').value) || 5,
+    lev_alt: parseFloat(el('fpLevAlt').value) || 2,
+    trailing_dd: el('fpTrail').checked,
+    reset_hour_utc: 0.5,
+    campaign: true,   // restart the challenge at the start of every month -> pass rate
+  };
+}
+function onFundedToggle() { el('fundedCfg').style.display = el('fundedOn').checked ? '' : 'none'; }
+function applyPreset() {
+  const p = fundedPresets[el('fpPreset').value]; if (!p) return;
+  el('fpBal').value = p.balance; el('fpTarget').value = p.profit_target * 100;
+  el('fpDD').value = p.max_drawdown * 100; el('fpDaily').value = p.daily_loss * 100;
+  el('fpLevMaj').value = p.lev_major; el('fpLevAlt').value = p.lev_alt;
+  el('fpTrail').checked = p.trailing_dd;
+}
+function renderFunded(f) {
+  const card = el('fundedResult');
+  if (!f) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const map = { passed: ['PASSED', 'pass'], failed: ['FAILED', 'fail'], open: ['RUNNING', 'open'] };
+  const [txt, cls] = map[f.outcome] || map.open;
+  const reason = { profit_target: 'profit target reached', max_drawdown: 'max drawdown breached',
+                   daily_loss: 'daily loss limit breached' }[f.breach] || 'neither target nor breach in the period';
+  el('fvVerdict').innerHTML = `<span class="pill ${cls}">${txt}</span><span style="color:var(--muted);font-weight:400;font-size:12px">${reason}</span>`;
+  // Fortschrittsbalken: Profit vs Target, Drawdown vs Limit
+  const prog = Math.max(0, Math.min(100, f.end_return_pct / f.profit_target_pct * 100));
+  const ddUse = Math.max(0, Math.min(100, Math.abs(f.max_dd_actual_pct) / f.max_dd_pct * 100));
+  el('fvBars').innerHTML =
+    `<div class="mini-row"><span>Profit ${signed(f.end_return_pct)}%</span><span>Target ${f.profit_target_pct}%</span></div>`
+    + `<div class="bar"><span style="width:${prog}%;background:var(--up)"></span></div>`
+    + `<div class="mini-row"><span>Max DD ${f.max_dd_actual_pct}%</span><span>Limit ${f.max_dd_pct}%</span></div>`
+    + `<div class="bar"><span style="width:${ddUse}%;background:${ddUse>80?'var(--down)':'#d29922'}"></span></div>`;
+  const cell = (k, v, c) => `<div><div class="k">${k}</div><div class="v ${c||''}">${v}</div></div>`;
+  el('fvGrid').innerHTML =
+      cell('Final capital', fmt(f.end_equity) + ' $')
+    + cell('Worst day', f.worst_day_pct + ' %', 'neg')
+    + cell('Daily limit', f.daily_loss_pct + ' %')
+    + cell('Trading days', f.days_traded)
+    + cell('Leverage', `${f.lev_major}× / ${f.lev_alt}×`)
+    + cell('Trailing DD', f.trailing_dd ? 'yes' : 'no');
+  // campaign view: ONE window is luck; the pass rate over monthly
+  // start dates is the honest challenge metric.
+  const k = f.campaign;
+  el('fvCampaign').innerHTML = (k && k.windows)
+    ? `<div class="mini-row" style="margin-top:8px"><span><b>Challenge campaign</b> (monthly start)</span>`
+      + `<span><b class="${(k.pass_rate_pct||0) >= 50 ? 'pos' : 'neg'}">${k.passed}/${k.windows} passed (${k.pass_rate_pct}%)</b>`
+      + `${k.median_days_to_pass ? ' · median ' + k.median_days_to_pass + ' days' : ''}</span></div>`
+    : '';
+}
+function runBacktest() { doBacktest([...selectedBt]); }
+function drillSymbol(sym) { doBacktest([sym]); }
+async function drillFocus(i) { const t = btData.trades[i]; await doBacktest([t.symbol]); focusTrade(t); }
+function backToPortfolio() { if (lastMulti.length > 1) doBacktest(lastMulti); }
+
+// defensive: enforce strictly ascending times (LWC throws otherwise and leaves the series stale)
+function dedupeCurve(curve) {
+  const out = [];
+  for (const p of curve) {
+    if (out.length && p.time <= out[out.length - 1].time) out[out.length - 1] = { time: out[out.length - 1].time, value: p.value };
+    else out.push({ time: p.time, value: p.value });
+  }
+  return out;
+}
+function setBtEq(curve) { btEq.series.setData(dedupeCurve(curve)); }
+
+// run fitContent robustly: immediately (setData is synchronous) + setTimeout backup.
+// requestAnimationFrame feuert in Hintergrund-Tabs NICHT -> Zoom blieb frueher haengen.
+// chart watermark: large, subtle symbol·TF in the background
+function setWatermark(text) {
+  chart.applyOptions({ watermark: { visible: !!text, text: text || '',
+    color: 'rgba(255,255,255,.055)', fontSize: 44, fontFamily: 'Inter',
+    horzAlign: 'center', vertAlign: 'center' } });
+}
+
+let needFit = false;
+function fitChart() {
+  const apply = () => {
+    chart.timeScale().fitContent();
+    chart.priceScale('right').applyOptions({ autoScale: true });
+    resize();
+  };
+  apply();
+  setTimeout(apply, 80);
+  // window hidden or 0px wide? Then fitContent does not work;
+  // redo it when it becomes visible (otherwise e.g. the trade focus zoom sticks).
+  needFit = document.hidden || el('chart').getBoundingClientRect().width === 0;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !needFit) return;
+  needFit = false;
+  setTimeout(fitChart, 120);
+});
+
+function renderSingle(j) {
+  symbol = j.symbol; el('symSel').value = j.symbol;
+  portfolioSeries.setData([]); clearLines();
+  candleSeries.setData(j.candles); candleSeries.setMarkers(j.markers);
+  curCandles = j.candles; renderIndicators();
+  agentIndSeries.setData(j.agent_indicator ? j.agent_indicator.points : []);
+  setWatermark(`${j.symbol.replace('^','')} · ${j.tf} · ${j.strategy}`
+    + (j.agent_indicator ? ` · ⋯ ${j.agent_indicator.name}` : ''));
+  // Ensure chart re-renders after data load
+  fitChart();
+  setBtEq(j.equity);
+  renderAnalytics(j.stats, j.symbol);
+  el('pfCard').style.display = 'none';
+  el('detailCard').style.display = 'none';
+  renderDataBar();
+  el('btBack').style.display = lastMulti.length > 1 ? '' : 'none';
+}
+function renderPortfolio(j) {
+  candleSeries.setData([]); candleSeries.setMarkers([]); clearLines();
+  curCandles = []; renderIndicators(); agentIndSeries.setData([]);
+  setWatermark(`Portfolio · ${j.symbols.length} symbols · ${j.tf} · ${j.strategy}`);
+  portfolioSeries.setData(dedupeCurve(j.equity));
+  fitChart();
+  setBtEq(j.equity);
+  renderAnalytics(j.stats, `Portfolio · ${j.stats.symbols} markets`);
+  pfRows = j.per_symbol; renderPerSymbol(); el('pfCard').style.display = '';
+  el('detailCard').style.display = 'none';
+  renderDataBar();
+  el('btBack').style.display = 'none';
+}
+function renderAnalytics(stats, scope) {
+  el('anScope').textContent = scope;
+  const cls = (v) => v >= 0 ? 'pos' : 'neg';
+  el('anReturn').textContent = signed(stats.total_return) + ' %';
+  el('anReturn').className = 'hero-main ' + cls(stats.total_return);
+  const bh = btData && btData.buy_hold_pct;
+  const ovr = btData && btData.params_override ? ' · P-Override aktiv' : '';
+  el('anEquity').textContent = fmt(stats.end_equity) + ' $ final capital · ' + stats.trades + ' Trades'
+    + (bh != null ? ` · Buy&Hold ${signed(bh)}%` : '') + ovr;
+  const cell = (k, v, c) => `<div><div class="k">${k}</div><div class="v ${c||''}">${v}</div></div>`;
+  el('anGrid').innerHTML =
+      cell('Hit rate', stats.win_rate + ' %')
+    + cell('Max Drawdown', stats.max_dd + ' %', 'neg')
+    + cell('Profit factor', stats.profit_factor ?? '∞')
+    + cell('Avg PnL/trade', signed(stats.avg_trade) + ' %', cls(stats.avg_trade))
+    + cell('Avg win', '+' + fmt(stats.avg_win) + ' %', 'pos')
+    + cell('Avg loss', '-' + fmt(stats.avg_loss) + ' %', 'neg');
+}
+// ---- Per-Symbol-Tabelle (sortierbar) ----
+let pfRows = [], pfSort = { k: 'return', dir: -1 };
+function sortPf(k) {
+  pfSort.dir = pfSort.k === k ? -pfSort.dir : -1; pfSort.k = k;
+  renderPerSymbol();
+}
+function renderPerSymbol() {
+  const rows = pfRows;
+  if (!rows.length) { el('perSym').innerHTML = '<div class="empty">no trades</div>'; return; }
+  rows.sort((a, b) => (a[pfSort.k] > b[pfSort.k] ? 1 : -1) * pfSort.dir);
+  const arr = (k) => pfSort.k === k ? (pfSort.dir > 0 ? ' ↑' : ' ↓') : '';
+  const th = (k, l) => `<th class="sortable" onclick="sortPf('${k}')">${l}${arr(k)}</th>`;
+  let h = '<table><tr>' + th('symbol','Market') + th('return','Return') + th('trades','Trades') + th('win_rate','Hit rate') + '</tr>';
+  for (const p of rows) h += `<tr class="clk" onclick="drillSymbol('${p.symbol}')"><td>${short(p.symbol)}</td>`
+    + `<td class="${p.return>=0?'pos':'neg'}">${signed(p.return)}%</td><td>${p.trades}</td><td>${p.win_rate}%</td></tr>`;
+  el('perSym').innerHTML = h + '</table>';
+}
+
+// ---- Datenblock: Tabs + sortierbare Trade-Tabelle + Analytics ----
+let dataTab = 'analytics', tradeSort = { k: null, dir: 1 };
+let stocksMeta = {}, indicesMeta = {};
+const isEquity = (s) => !(s.endsWith('USDT') || s.endsWith('USDC') || s.endsWith('BUSD'));
+function setDataTab(t) {
+  dataTab = t;
+  document.querySelectorAll('.dtab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  renderDataBar();
+}
+function renderDataBar() {
+  if (dataTab === 'finder') { renderFinderTab(); return; }
+  if (dataTab === 'robust') { renderRobustTab(); return; }
+  if (dataTab === 'board') { renderLeaderboardTab(); return; }
+  if (!btData) return;
+  el('btTradeCount').textContent = btData.trades.length;
+  if (dataTab === 'analytics') renderAnalyticsTab(btData.analytics);
+  else renderTrades(btData.trades, btData.mode === 'portfolio');
+}
+
+// ---- strategy builder: indicator -> agent ----
+const SB_DEFAULTS = {  // sensible levels/periods per indicator
+  rsi:      { period: 14, level: 30,   mode: 'meanrev' },
+  stoch:    { period: 14, level: 20,   mode: 'meanrev' },
+  cci:      { period: 20, level: -100, mode: 'meanrev' },
+  willr:    { period: 14, level: -80,  mode: 'meanrev' },
+  bbpct:    { period: 20, level: 0,    mode: 'meanrev' },
+  macdh:    { period: 26, level: 0,    mode: 'momentum' },
+  emax:     { period: 20, level: 0,    mode: 'momentum' },
+  donchian: { period: 20, level: 0,    mode: 'momentum' },
+};
+function sbIndChange() {
+  const k = el('sbInd').value, d = SB_DEFAULTS[k];
+  el('sbPeriod').value = d.period; el('sbLevel').value = d.level; el('sbMode').value = d.mode;
+  el('sbP2Box').style.display = k === 'emax' ? '' : 'none';
+  // levels only make sense for oscillators
+  el('sbLvlBox').style.display = ['macdh', 'emax', 'donchian'].includes(k) ? 'none' : '';
+}
+async function buildStrategy() {
+  const btn = el('sbGo'); btn.disabled = true; btn.textContent = '⚙ creating …';
+  try {
+    const body = {
+      name: el('sbName').value || ('custom_' + el('sbInd').value),
+      indicator: el('sbInd').value, mode: el('sbMode').value, direction: el('sbDir').value,
+      period: parseInt(el('sbPeriod').value) || null,
+      period2: parseInt(el('sbPeriod2').value) || null,
+      level: el('sbLvlBox').style.display === 'none' ? null : parseFloat(el('sbLevel').value),
+      filter: el('sbFilter').value,
+      sl_atr: parseFloat(el('sbSl').value) || 2, rr: parseFloat(el('sbRr').value) || 2,
+      bias_ema: parseInt(el('sbBias').value) || 0,
+    };
+    const r = await fetch(`${API}/api/builder`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) { alert('Builder error: ' + j.detail); return; }
+    await loadAgents();
+    el('agentSel').value = j.name; agent = j.name;
+    await loadParams();
+    await doBacktest([...selectedBt].length ? [...selectedBt] : [symbol]);
+  } finally { btn.disabled = false; btn.textContent = '⚙ Create & test'; }
+}
+
+// ---- parameter editor (P override per run) ----
+let agentParams = {};
+async function loadParams() {
+  el('prmAgent').textContent = agent || '';
+  agentParams = {};
+  if (!agent) { el('prmGrid').innerHTML = ''; return; }
+  try {
+    const j = await (await fetch(`${API}/api/agents/${encodeURIComponent(agent)}/params`)).json();
+    agentParams = j.params || {};
+  } catch (e) { agentParams = {}; }
+  const keys = Object.keys(agentParams);
+  el('prmGrid').innerHTML = keys.length
+    ? keys.map(k => `<div><label>${k}</label><input data-pk="${k}" type="number" step="any" value="${agentParams[k]}"></div>`).join('')
+    : '<div class="empty">Agent has no numeric P parameters</div>';
+}
+function paramOverrides() {
+  if (!el('prmOn').checked) return null;
+  const out = {};
+  document.querySelectorAll('#prmGrid input[data-pk]').forEach(i => {
+    const v = parseFloat(i.value);
+    if (!isNaN(v) && v !== agentParams[i.dataset.pk]) out[i.dataset.pk] = v;
+  });
+  return Object.keys(out).length ? out : null;
+}
+
+// ---- insights engine: derive concrete improvements from the result ----
+function computeInsights(d, params) {
+  if (!d || !d.trades || !d.trades.length) return [];
+  const t = d.trades, n = t.length, s = d.stats;
+  const has = (k) => params && params[k] !== undefined;
+  const out = [];
+  const share = (reason) => t.filter(x => x.exit_reason === reason).length / n;
+  const avgRet = (reason) => { const g = t.filter(x => x.exit_reason === reason);
+    return g.length ? g.reduce((a, x) => a + x.ret_pct, 0) / g.length : null; };
+
+  // 1) Stichprobe
+  if (n < 30) out.push({ sev: 'warn', text: `Only ${n} trades: statistically weak. Extend the period or select more symbols before believing anything.` });
+
+  // 2) stop too tight: many stop exits + weak hit rate
+  if (share('stop') > 0.45 && s.win_rate < 40 && has('sl_atr')) {
+    const v = Math.round(params.sl_atr * 1.5 * 10) / 10;
+    out.push({ sev: 'fix', text: `${Math.round(share('stop')*100)} % of exits are stops at a ${s.win_rate} % hit rate: the stop is too tight and gets hit by noise.`,
+      apply: { sl_atr: v }, label: `sl_atr ${params.sl_atr} → ${v}` });
+  }
+  // 3) Target fast nie erreicht -> R:R senken
+  if (share('target') < 0.15 && has('rr') && params.rr > 1.5) {
+    const v = Math.max(1, Math.round((params.rr - 0.5) * 10) / 10);
+    out.push({ sev: 'fix', text: `Only ${Math.round(share('target')*100)} % of trades reach the target: an R:R of ${params.rr}:1 is too ambitious for this move size.`,
+      apply: { rr: v }, label: `rr ${params.rr} → ${v}` });
+  }
+  // 4) Target oft erreicht + gute Quote -> Gewinne laufen lassen
+  if (share('target') > 0.45 && s.win_rate > 50 && has('rr')) {
+    const v = Math.round((params.rr + 0.5) * 10) / 10;
+    out.push({ sev: 'fix', text: `${Math.round(share('target')*100)} % target hits at a ${s.win_rate} % hit rate: the target may be too close and cut gains short.`,
+      apply: { rr: v }, label: `rr ${params.rr} → ${v}` });
+  }
+  // 5) bias exit loses money (exit-line parameter is named differently per agent)
+  const biasKey = ['exit_ema', 'bias_ema', 'ema_mid'].find(k => has(k)) || null;
+  const bAvg = avgRet('bias');
+  if (bAvg !== null && bAvg < 0 && share('bias') >= 0.25 && t.filter(x => x.exit_reason === 'bias').length >= 5 && biasKey) {
+    const v = Math.max(10, Math.round(params[biasKey] * 0.6));
+    out.push({ sev: 'fix', text: `${Math.round(share('bias')*100)} % of exits go through the bias line and lose ${fmt(bAvg)} % on average: the exit line (${biasKey}=${params[biasKey]}) reacts too slowly.`,
+      apply: { [biasKey]: v }, label: `${biasKey} ${params[biasKey]} → ${v}` });
+  }
+  // 5b) hit rate below breakeven for the current R:R
+  if (has('rr') && n >= 30 && s.total_return < 0) {
+    const beRR = 100 / s.win_rate - 1;               // needed to break even
+    if (beRR > params.rr + 0.3) {
+      const v = Math.round((beRR + 0.4) * 10) / 10;
+      out.push({ sev: 'fix', text: `A ${s.win_rate} % hit rate needs at least R:R ${beRR.toFixed(1)}:1 to break even; currently ${params.rr}:1. Either extend the target or filter entries more strictly.`,
+        apply: { rr: v }, label: `rr ${params.rr} → ${v}` });
+    }
+  }
+  // 6) Long/Short-Asymmetrie
+  const pnlSide = (side) => t.filter(x => x.side === side).reduce((a, x) => a + x.pnl_pct, 0);
+  const pl = pnlSide('Long'), ps = pnlSide('Short');
+  if (t.some(x => x.side === 'Long') && t.some(x => x.side === 'Short')) {
+    if (pl > 0.3 && ps < -0.3) out.push({ sev: 'warn', text: `Longs ${signed(pl)} % vs. Shorts ${signed(ps)} %: the short side destroys the long edge. Test long-only (allow_short/direction, or "long only" in the builder).` });
+    if (ps > 0.3 && pl < -0.3) out.push({ sev: 'warn', text: `Shorts ${signed(ps)} % vs. Longs ${signed(pl)} %: the edge is only on the short side.` });
+  }
+  // 7) overtrading: many trades, expectancy near/below zero -> costs dominate
+  if (n >= 100 && s.avg_trade < 0.08) {
+    out.push({ sev: 'warn', text: `${n} trades averaging ${signed(s.avg_trade)} %/trade with ~0.3 % costs per trade: fees/slippage dominate on this TF. Test a higher TF or stricter entry filters (TF robustness below shows where the edge lives).` });
+  }
+  // 8) buy & hold beats the strategy
+  if (d.buy_hold_pct != null && d.buy_hold_pct > 1 && s.total_return < d.buy_hold_pct) {
+    out.push({ sev: 'warn', text: `Buy & hold would have returned ${signed(d.buy_hold_pct)} % (strategy: ${signed(s.total_return)} %); an active strategy has to justify itself (less DD? max DD ${s.max_dd} % vs. market).` });
+  }
+  // 9) positive -> next step: robustness
+  if (s.total_return > 0 && n >= 30) {
+    out.push({ sev: 'ok', text: `Positive over ${n} trades. Next step: check in-sample/out-of-sample before trusting the result.`, robust: true });
+  }
+  if (!out.length) out.push({ sev: 'ok', text: 'Nothing unusual. Confirm the result on more symbols and in the robustness tab.' });
+  return out;
+}
+function applyInsight(idx) {
+  const ins = computeInsights(btData, agentParams)[idx];
+  if (!ins || !ins.apply) return;
+  for (const [k, v] of Object.entries(ins.apply)) {
+    const inp = document.querySelector(`#prmGrid input[data-pk="${k}"]`);
+    if (inp) inp.value = v;
+  }
+  el('prmOn').checked = true;
+  doBacktest(btData.mode === 'portfolio' ? btData.symbols : [btData.symbol]);
+}
+function renderInsights() {
+  const ins = computeInsights(btData, agentParams);
+  if (!ins.length) return '';
+  const icon = { fix: '⚙', warn: '△', ok: '✓' };
+  const col = { fix: 'var(--accent)', warn: '#d29922', ok: 'var(--up)' };
+  let h = '<div class="anabox" style="margin:12px 12px 0"><div class="bt">🧠 Insights &amp; next steps</div>';
+  ins.forEach((i, k) => {
+    h += `<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--border)">`
+      + `<span style="color:${col[i.sev]};flex:0 0 auto">${icon[i.sev]}</span>`
+      + `<span style="flex:1;font-size:12.5px">${i.text}</span>`
+      + (i.apply ? `<button class="ghost" style="flex:0 0 auto" onclick="applyInsight(${k})">${i.label} · test</button>` : '')
+      + (i.robust ? `<button class="ghost" style="flex:0 0 auto" onclick="runRobust(false)">→ Robustness</button>` : '')
+      + `</div>`;
+  });
+  return h + '<div class="mini-row">Every suggestion you apply is a new trial; trials count (overfitting discipline).</div></div>';
+}
+
+// ---- Robustness Lab: IS/OOS-Matrix + Monte-Carlo + Score ----
+let rbData = null, rbBusy = false;
+function renderRobustTab() {
+  const box = el('btTrades');
+  if (rbBusy) { box.innerHTML = '<div class="empty" style="padding:14px">⟳ Robustness matrix running: agent × symbol × TF, in-sample vs. out-of-sample, Monte Carlo …</div>'; return; }
+  if (!rbData) {
+    box.innerHTML = '<div class="empty" style="padding:14px">'
+      + 'The core question: <b>does the strategy survive data it has never seen?</b><br><br>'
+      + 'The period is split 70/30 into in-sample / out-of-sample; each agent runs over the selected symbols × 1h/4h/1d. '
+      + 'Score from breadth, OOS retention, sample size, Monte Carlo drawdown.<br><br>'
+      + '<button class="ghost" onclick="runRobust(false)">Check current agent</button> '
+      + '<button class="ghost" onclick="runRobust(true)">⚑ Check all agents (max 8)</button></div>';
+    return;
+  }
+  const vClass = { 'ROBUST': 'pos', 'MIXED': '', 'FRAGILE': 'neg', 'OVERFIT-SUSPECT': 'neg' };
+  let h = `<div class="empty" style="padding:10px 14px 0">${rbData.symbols.join(', ')} · TFs ${rbData.tfs.join('/')} · `
+    + `IS until ${rbData.split}, OOS afterwards · <button class="ghost" onclick="runRobust(true)">⟳ all</button>`
+    + ` <button class="ghost" onclick="runRobust(false)">⟳ current agent</button></div>`;
+  for (const r of rbData.results) {
+    const s = r.score;
+    const bar = (v, max, label) => `<div style="flex:1"><div class="mini-row"><span>${label}</span><span>${v}/${max}</span></div>`
+      + `<div class="bar"><span style="width:${v / max * 100}%;background:${v / max > 0.6 ? 'var(--up)' : v / max > 0.3 ? '#d29922' : 'var(--down)'}"></span></div></div>`;
+    // OOS-Heatmap: Zeilen=Symbole, Spalten=TFs
+    const syms = [...new Set(r.cells.map(c => c.symbol))];
+    let heat = '<table class="heat"><tr><th></th>' + rbData.tfs.map(t => `<th>${t}</th>`).join('') + '</tr>';
+    for (const sym of syms) {
+      heat += `<tr><th>${short(sym)}</th>`;
+      for (const tf2 of rbData.tfs) {
+        const c = r.cells.find(x => x.symbol === sym && x.tf === tf2);
+        if (!c || c.oos_trades === 0) { heat += '<td style="color:#333" title="no OOS trades">·</td>'; continue; }
+        const v = c.oos_return;
+        const alpha = Math.min(Math.abs(v) / 5, 1) * 0.55 + 0.08;
+        heat += `<td style="background:${v >= 0 ? `rgba(63,185,80,${alpha})` : `rgba(248,81,73,${alpha})`}" `
+          + `title="OOS ${signed(v)}% · ${c.oos_trades} Trades (IS ${signed(c.is_return)}%)">${signed(v)}</td>`;
+      }
+      heat += '</tr>';
+    }
+    heat += '</table>';
+    h += `<div class="anabox" style="margin:12px">`
+      + `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">`
+      + `<span style="font-size:30px;font-weight:800;font-family:var(--mono)" class="${s.total >= 70 ? 'pos' : s.total < 45 ? 'neg' : ''}">${s.total}</span>`
+      + `<span class="pill ${s.verdict === 'ROBUST' ? 'pass' : s.verdict === 'MIXED' ? 'open' : 'fail'}">${s.verdict}</span>`
+      + `<b style="font-size:14px">${r.agent}</b>`
+      + `<span class="hero-sub">IS-Sharpe ${r.is.sharpe ?? '–'} → OOS-Sharpe <b class="${vClass[s.verdict] || ''}">${r.oos.sharpe ?? '–'}</b>`
+      + ` · OOS ${signed(r.oos.return)}% (${r.oos.trades} Trades)`
+      + `${r.mc_dd ? ` · MC-DD P95 ${r.mc_dd.p95}%` : ''}</span></div>`
+      + `<div style="display:flex;gap:14px;margin-top:10px">`
+      + bar(s.breadth, 30, 'Breite') + bar(s.retention, 30, 'OOS-Retention')
+      + bar(s.sample, 20, 'Stichprobe') + bar(s.dd_ctrl, 20, 'DD-Kontrolle') + `</div>`
+      + `<div style="margin-top:10px">${heat}</div></div>`;
+  }
+  h += '<div class="empty" style="padding:0 14px 12px">OOS retention measures degradation: shiny in-sample + dead out-of-sample = overfit. '
+    + 'Heatmap cells = OOS return per symbol×TF (tooltip: trades + IS comparison).</div>';
+  box.innerHTML = h;
+}
+async function runRobust(all) {
+  const from = el('btFrom').value, to = el('btTo').value;
+  if (!from || !to) { alert('Select from/to'); return; }
+  const syms = [...selectedBt]; if (!syms.length) { alert('Select at least 1 symbol'); return; }
+  rbBusy = true; rbData = null;
+  applyMode('backtest'); setDataTab('robust');
+  try {
+    const r = await fetch(`${API}/api/robust`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agents: all ? ['all'] : [agent], symbols: syms,
+                             tfs: ['1h', '4h', '1d'], start: from, end: to, oos_frac: 0.3 }) });
+    if (!r.ok) { alert('Robustness error: ' + (await r.json()).detail); return; }
+    rbData = await r.json();
+  } finally { rbBusy = false; renderDataBar(); }
+}
+
+// ---- strategy portfolio: combine agents (diversification) ----
+let comboSel = new Set(), comboData = null, comboBusy = false;
+function toggleCombo(name, cb) { cb.checked ? comboSel.add(name) : comboSel.delete(name); }
+async function runCombo() {
+  const names = [...comboSel];
+  if (names.length < 2 || names.length > 4) { alert('Tick 2 to 4 agents'); return; }
+  const from = el('btFrom').value, to = el('btTo').value;
+  comboBusy = true; comboData = null; renderDataBar();
+  try {
+    const body = { agents: names, symbols: [...selectedBt], tf, start: from, end: to };
+    if (el('fundedOn').checked) body.funded = fundedParams();   // prop check for the combination too
+    const r = await fetch(`${API}/api/portfolio`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) });
+    if (!r.ok) { alert('Portfolio error: ' + (await r.json()).detail); return; }
+    comboData = await r.json();
+  } finally { comboBusy = false; renderDataBar(); }
+}
+function renderCombo() {
+  if (comboBusy) return '<div class="empty" style="padding:10px 14px">⟳ combining strategies …</div>';
+  if (!comboData) return '';
+  const c = comboData.combined;
+  const best = comboData.per_agent.reduce((a, b) => (b.sharpe ?? -99) > (a.sharpe ?? -99) ? b : a);
+  let h = `<div class="anabox" style="margin:12px"><div class="bt">🔗 Strategy portfolio: ${comboData.agents.join(' + ')}</div>`;
+  h += `<div class="stats" style="grid-template-columns:repeat(5,1fr)">`
+    + `<div><div class="k">Combined return</div><div class="v ${c.return>=0?'pos':'neg'}">${signed(c.return)}%</div></div>`
+    + `<div><div class="k">Sharpe</div><div class="v ${ (c.sharpe??0)>=0?'pos':'neg'}">${c.sharpe ?? '–'}</div></div>`
+    + `<div><div class="k">Max DD</div><div class="v neg">${c.max_dd}%</div></div>`
+    + `<div><div class="k">Trades</div><div class="v">${c.trades}</div></div>`
+    + `<div><div class="k">vs. best single agent</div><div class="v">${best.agent} (DD ${best.max_dd}%)</div></div></div>`;
+  h += '<table style="margin-top:10px"><tr><th>Agent</th><th class="num">Return</th><th class="num">Max DD</th><th class="num">Sharpe</th></tr>';
+  for (const p of comboData.per_agent)
+    h += `<tr><td>${p.agent}</td><td class="num ${p.return>=0?'pos':'neg'}">${signed(p.return)}%</td>`
+      + `<td class="num neg">${p.max_dd}%</td><td class="num">${p.sharpe ?? '–'}</td></tr>`;
+  h += '</table>';
+  // Korrelationsmatrix
+  h += '<div class="bt" style="margin-top:12px">Correlation (weekly returns): the closer to 0, the better diversified</div>';
+  h += '<table class="heat"><tr><th></th>' + comboData.agents.map(a => `<th>${a.slice(0,10)}</th>`).join('') + '</tr>';
+  for (const row of comboData.correlation) {
+    h += `<tr><th>${row.agent.slice(0,10)}</th>`;
+    for (const a2 of comboData.agents) {
+      const v = row[a2];
+      if (v == null) { h += '<td style="color:#333">·</td>'; continue; }
+      const alpha = Math.min(Math.abs(v), 1) * 0.5 + 0.05;
+      h += `<td style="background:rgba(${v > 0.5 ? '248,81,73' : '63,185,80'},${alpha})">${v.toFixed(2)}</td>`;
+    }
+    h += '</tr>';
+  }
+  h += '</table>';
+  if (comboData.funded) h += renderFinderFunded(comboData.funded);
+  h += '</div>';
+  return h;
+}
+
+// ---- 🎯 strategy finder: one-click recommendation ----
+let fdState = null;   // null | 'lb' | 'robust' | 'done' | 'error'
+let fdResult = null;
+async function runFinder() {
+  const from = el('btFrom').value, to = el('btTo').value;
+  if (!from || !to) { alert('Select from/to'); return; }
+  const syms = [...selectedBt]; if (!syms.length) { alert('Select at least 1 symbol'); return; }
+  applyMode('backtest'); fdResult = null; fdState = 'lb'; setDataTab('finder');
+  try {
+    // step 1: rank all agents
+    const r1 = await fetch(`${API}/api/leaderboard`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbols: syms, tf, start: from, end: to }) });
+    if (!r1.ok) throw new Error((await r1.json()).detail);
+    const lb = await r1.json();
+    const top = lb.rows.filter(r => r.sharpe != null && r.trades >= 15).slice(0, 3);
+    if (!top.length) { fdState = 'error'; fdResult = { msg: 'No strategy with ≥15 trades and a measurable Sharpe. Extend the period or select more symbols.' }; renderDataBar(); return; }
+    // step 2: top 3 through the robustness matrix
+    fdState = 'robust'; renderDataBar();
+    const r2 = await fetch(`${API}/api/robust`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agents: top.map(t => t.agent), symbols: syms,
+                             tfs: ['1h', '4h', '1d'], start: from, end: to, oos_frac: 0.3 }) });
+    if (!r2.ok) throw new Error((await r2.json()).detail);
+    const rb = await r2.json();
+    // step 3: does the recommendation pass the prop-firm simulation? (breakout_5k)
+    fdState = 'funded'; renderDataBar();
+    let funded = null;
+    try {
+      const preset = fundedPresets && fundedPresets['breakout_5k'];
+      const r3 = await fetch(`${API}/api/backtest`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbols: syms, tf, start: from, end: to,
+                               agent: rb.results[0].agent, funded: preset || fundedParams() }) });
+      if (r3.ok) funded = (await r3.json()).funded || null;
+    } catch (_) { /* prop check optional; the finder result stays valid */ }
+    fdResult = { lb: top, rb: rb.results, split: rb.split, syms, funded };
+    fdState = 'done';
+  } catch (e) { fdState = 'error'; fdResult = { msg: String(e.message || e) }; }
+  renderDataBar();
+}
+function renderFinderTab() {
+  const box = el('btTrades');
+  if (fdState === 'lb') { box.innerHTML = '<div class="empty" style="padding:14px">🎯 Step 1/3: ranking all strategies on your selection …</div>'; return; }
+  if (fdState === 'robust') { box.innerHTML = '<div class="empty" style="padding:14px">🎯 Step 2/3: checking the top 3 for out-of-sample robustness …</div>'; return; }
+  if (fdState === 'funded') { box.innerHTML = '<div class="empty" style="padding:14px">🎯 Step 3/3: prop-firm simulation of the recommendation (breakout_5k) …</div>'; return; }
+  if (fdState === 'error') { box.innerHTML = `<div class="empty" style="padding:14px">✗ ${fdResult.msg}</div>`; return; }
+  if (fdState !== 'done') {
+    box.innerHTML = '<div class="empty" style="padding:14px">The finder answers in one click: <b>which strategy is the most robust for my selection?</b><br><br>'
+      + 'It ranks all agents, takes the top 3 and checks them out of sample. It recommends the most robust strategy, not the best backtest.<br><br>'
+      + '<button class="ghost" onclick="runFinder()">🎯 Find now</button></div>';
+    return;
+  }
+  // recommendation: best robustness score of the top 3
+  const best = fdResult.rb[0];
+  const runner = fdResult.rb.slice(1);
+  const lbRow = fdResult.lb.find(t => t.agent === best.agent) || {};
+  const ok = best.score.verdict === 'ROBUST' || best.score.verdict === 'MIXED';
+  let h = `<div class="anabox" style="margin:12px">`
+    + `<div class="bt">🎯 Recommendation for ${fdResult.syms.map(short).join(', ')} · ${tf}</div>`
+    + `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:4px">`
+    + `<span style="font-size:26px;font-weight:800">${best.agent}</span>`
+    + `<span class="pill ${best.score.verdict === 'ROBUST' ? 'pass' : best.score.verdict === 'MIXED' ? 'open' : 'fail'}">${best.score.verdict} · ${best.score.total}</span></div>`
+    + `<div style="margin-top:10px;font-size:13px;line-height:1.7">`
+    + `Im Ranking: Sharpe ${lbRow.sharpe ?? '–'} · Return ${signed(lbRow.return ?? 0)}% · ${lbRow.trades ?? '–'} Trades.<br>`
+    + `Out of sample (after ${fdResult.split}): Sharpe ${best.oos.sharpe ?? '–'} · ${signed(best.oos.return)}% over ${best.oos.trades} trades`
+    + `${best.mc_dd ? ` · Monte-Carlo-DD P95 ${best.mc_dd.p95}%` : ''}.<br>`
+    + (ok ? `<b class="pos">Why this one:</b> the best combination of backtest performance AND survival on unseen data.`
+          : `<b class="neg">Note:</b> even the best of the top 3 is ${best.score.verdict}; there is currently no robust edge on this selection. That is a result, not an error.`)
+    + `</div>`
+    + renderFinderFunded(fdResult.funded)
+    + `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">`
+    + `<button class="ghost" onclick="pickAgent('${best.agent}')">→ Load backtest</button>`
+    + `<button class="ghost" onclick="setDataTab('robust');runRobust(false)">→ Robustness in detail</button>`
+    + (runner.length ? `<button class="ghost" onclick="comboSel=new Set(${JSON.stringify(fdResult.rb.map(r=>r.agent))});runCombo();setDataTab('board')">🔗 Top-${fdResult.rb.length} as a portfolio</button>` : '')
+    + `</div></div>`;
+  if (runner.length) {
+    h += '<div class="anabox" style="margin:0 12px 12px"><div class="bt">Runner-up</div><table>'
+      + '<tr><th>Agent</th><th class="num">Robustness score</th><th>Verdict</th><th class="num">OOS-Sharpe</th></tr>';
+    for (const r of runner)
+      h += `<tr class="clk" onclick="pickAgent('${r.agent}')"><td>${r.agent}</td><td class="num">${r.score.total}</td>`
+        + `<td>${r.score.verdict}</td><td class="num">${r.oos.sharpe ?? '–'}</td></tr>`;
+    h += '</table></div>';
+  }
+  h += '<div class="empty" style="padding:0 14px 12px">A recommendation is not a guarantee: run a forward test (paper) before real use. Every finder run counts as a trial.</div>';
+  box.innerHTML = h;
+}
+function renderFinderFunded(f) {
+  if (!f) return '';
+  const map = { passed: ['PROP-CHECK BESTANDEN', 'pass'], failed: ['PROP-CHECK GESCHEITERT', 'fail'],
+                open: ['PROP-CHECK OFFEN', 'open'] };
+  const [txt, cls] = map[f.outcome] || map.open;
+  const why = { profit_target: 'profit target reached', max_drawdown: 'max drawdown breached',
+                daily_loss: 'daily loss limit breached' }[f.breach]
+              || `neither target (${f.profit_target_pct}%) nor breach in the period`;
+  return `<div style="margin:0 12px 4px;padding:10px 12px;border:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:12.5px">`
+    + `<span class="pill ${cls}">${txt}</span><span style="color:var(--muted)">${why}</span>`
+    + `<span>Return <b class="${f.end_return_pct >= 0 ? 'pos' : 'neg'}">${signed(f.end_return_pct)}%</b></span>`
+    + `<span>Max DD <b>${f.max_dd_actual_pct}%</b> / Limit ${f.max_dd_pct}%</span>`
+    + `<span>Worst day <b>${f.worst_day_pct}%</b> / Limit ${f.daily_loss_pct}%</span></div>`;
+}
+
+// ---- leaderboard: rank all agents on an identical selection ----
+let lbData = null, lbBusy = false, lbSort = { k: 'sharpe', dir: 1 };
+function sortLb(k) {
+  if (!lbData) return;
+  lbSort.dir = lbSort.k === k ? -lbSort.dir : 1; lbSort.k = k;
+  const nul = lbSort.dir > 0 ? -Infinity : Infinity;   // null/– immer ans Ende
+  lbData.rows.sort((a, b) => {
+    const va = a[k] ?? nul, vb = b[k] ?? nul;
+    const cmp = typeof va === 'string' ? va.localeCompare(vb) : (va > vb ? 1 : va < vb ? -1 : 0);
+    return cmp * -lbSort.dir;   // Default: absteigend (bestes oben)
+  });
+  renderDataBar();
+}
+function renderLeaderboardTab() {
+  const box = el('btTrades');
+  if (lbBusy) { box.innerHTML = '<div class="empty" style="padding:14px">⟳ ranking all agents: same data, same costs, only the strategy varies …</div>'; return; }
+  if (!lbData) {
+    // show the combination result even without a loaded ranking (e.g. from the finder)
+    box.innerHTML = renderCombo()
+      + '<div class="empty" style="padding:14px">No ranking yet. '
+      + '<button class="ghost" onclick="runLeaderboard()">⚑ Rank all agents</button> '
+      + '(uses the current symbol/TF/period selection)</div>';
+    return;
+  }
+  let h = `<div class="empty" style="padding:10px 14px 0">${lbData.symbols.join(', ')} · ${lbData.tf} · ${lbData.start} → ${lbData.end} `
+    + `<button class="ghost" onclick="runLeaderboard()">⟳ rank again</button> · click a column header to sort</div>`;
+  const arrow = (k) => lbSort.k === k ? (lbSort.dir > 0 ? ' ▾' : ' ▴') : '';
+  const th = (k, label, num) => `<th class="${num ? 'num ' : ''}clk" onclick="sortLb('${k}')">${label}${arrow(k)}</th>`;
+  h += renderCombo();
+  h += `<div class="empty" style="padding:4px 14px 0">🔗 Tick 2–4 agents → <button class="ghost" onclick="runCombo()">Combine as portfolio</button> (diversification: uncorrelated strategies smooth the curve)</div>`;
+  h += '<table class="wide"><tr><th></th><th>#</th>' + th('agent', 'Agent')
+    + th('sharpe', 'Sharpe', 1) + th('return', 'Return', 1) + th('max_dd', 'Max DD', 1)
+    + th('profit_factor', 'PF', 1) + th('expectancy_r', 'Expectancy', 1)
+    + th('win_rate', 'Win%', 1) + th('trades', 'Trades', 1) + '</tr>';
+  lbData.rows.forEach((r, i) => {
+    const cur = r.agent === agent ? ' style="background:rgba(255,255,255,.07)"' : '';
+    h += `<tr class="clk"${cur} onclick="pickAgent('${r.agent}')">`
+      + `<td><input type="checkbox" class="lbchk" data-a="${r.agent}"${comboSel.has(r.agent)?' checked':''} `
+      + `onclick="event.stopPropagation();toggleCombo('${r.agent}',this)" style="width:auto"></td>`
+      + `<td style="color:var(--muted)">${i + 1}</td><td style="font-weight:700">${r.agent}${r.agent === agent ? ' ◂' : ''}</td>`
+      + `<td class="num ${r.sharpe==null?'':(r.sharpe>=0?'pos':'neg')}">${r.sharpe ?? '–'}</td>`
+      + `<td class="num ${r.return>=0?'pos':'neg'}">${signed(r.return)}%</td>`
+      + `<td class="num neg">${r.max_dd}%</td><td class="num">${r.profit_factor ?? '–'}</td>`
+      + `<td class="num ${r.expectancy_r==null?'':(r.expectancy_r>=0?'pos':'neg')}">${r.expectancy_r ?? '–'} R</td>`
+      + `<td class="num">${r.win_rate}%</td><td class="num">${r.trades}</td></tr>`;
+  });
+  box.innerHTML = h + '</table>'
+    + '<div class="empty" style="padding:8px 14px">Clicking a row selects the agent and loads its backtest. '
+    + 'Careful: the best Sharpe out of 15 strategies is a selection effect (multiple-comparison trap).</div>';
+}
+async function runLeaderboard() {
+  const from = el('btFrom').value, to = el('btTo').value;
+  if (!from || !to) { alert('Select from/to'); return; }
+  const syms = [...selectedBt]; if (!syms.length) { alert('Select at least 1 symbol'); return; }
+  lbBusy = true; lbData = null;
+  applyMode('backtest'); setDataTab('board');
+  try {
+    const r = await fetch(`${API}/api/leaderboard`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbols: syms, tf, start: from, end: to }) });
+    if (!r.ok) { alert('Leaderboard error: ' + (await r.json()).detail); return; }
+    lbData = await r.json();
+  } finally { lbBusy = false; renderDataBar(); }
+}
+async function pickAgent(name) {
+  agent = name; el('agentSel').value = name;
+  await doBacktest([...selectedBt]);
+}
+function sortTrades(k) {
+  tradeSort.dir = tradeSort.k === k ? -tradeSort.dir : 1; tradeSort.k = k;
+  const nul = tradeSort.dir > 0 ? Infinity : -Infinity;
+  btData.trades.sort((a, b) => {
+    const va = a[k] ?? nul, vb = b[k] ?? nul;
+    return (va > vb ? 1 : va < vb ? -1 : 0) * tradeSort.dir;
+  });
+  renderDataBar();
+}
+function renderTrades(trades, pf) {
+  if (!trades.length) { el('btTrades').innerHTML = '<div class="empty" style="padding:14px">no trades in the period</div>'; return; }
+  const d = (t) => new Date(t * 1000).toLocaleDateString('en-US', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  const n = (v) => v == null ? '–' : fmt(v);
+  const arr = (k) => tradeSort.k === k ? (tradeSort.dir > 0 ? ' ↑' : ' ↓') : '';
+  const th = (k, l, num) => `<th class="sortable${num?' num':''}" onclick="sortTrades('${k}')">${l}${arr(k)}</th>`;
+  let h = '<table class="wide"><tr><th>#</th>' + th('entry_time','Datum') + (pf ? th('symbol','Sym') : '')
+    + th('side','Side') + th('entry','Entry',1) + th('exit','Exit',1) + th('stop','SL',1) + th('target','TP',1)
+    + th('rr','R:R',1) + th('duration_h','Duration',1) + th('exit_reason','Grund')
+    + th('ret_pct','Return',1) + th('pnl_pct','PnL account',1) + '</tr>';
+  trades.forEach((t, i) => {
+    const rc = t.ret_pct >= 0 ? 'pos' : 'neg', pc = t.pnl_pct >= 0 ? 'pos' : 'neg';
+    h += `<tr class="clk" onclick="${pf ? `drillFocus(${i})` : `focusTrade(btData.trades[${i}])`}">`
+      + `<td style="color:var(--muted)">${i + 1}</td><td>${d(t.entry_time)}</td>`
+      + (pf ? `<td>${short(t.symbol)}</td>` : '')
+      + `<td class="${t.side === 'Long' ? 'pos' : 'neg'}">${t.side}</td>`
+      + `<td class="num">${n(t.entry)}</td><td class="num">${n(t.exit)}</td>`
+      + `<td class="num">${n(t.stop)}</td><td class="num">${n(t.target)}</td>`
+      + `<td class="num">${t.rr ?? '–'}</td><td class="num">${t.duration_h} h</td><td>${t.exit_reason}</td>`
+      + `<td class="num ${rc}">${signed(t.ret_pct)}%</td><td class="num ${pc}">${signed(t.pnl_pct)}%</td></tr>`;
+  });
+  el('btTrades').innerHTML = h + '</table>';
+}
+
+function renderAnalyticsTab(a) {
+  if (!a) { el('btTrades').innerHTML = '<div class="empty" style="padding:14px">no trades, no analytics</div>'; return; }
+  const s = btData.stats || {};
+  const cls = (v) => v == null ? '' : (v >= 0 ? 'pos' : 'neg');
+  const tile = (v, k, c) => `<div class="tile"><div class="tv ${c||''}">${v ?? '–'}</div><div class="tk">${k}</div></div>`;
+  // the 8 core KPIs of trading, deliberately no more.
+  const grid =
+      tile(a.sharpe, 'Sharpe', cls(a.sharpe))
+    + tile(a.sortino, 'Sortino', cls(a.sortino))
+    + tile(signed(a.cagr_pct) + '%', 'CAGR', cls(a.cagr_pct))
+    + tile(a.max_dd_pct + '%', 'Max Drawdown', 'neg')
+    + tile(s.profit_factor ?? '∞', 'Profit factor')
+    + tile(s.win_rate + '%', 'Win-Rate')
+    + tile(signed(a.expectancy_r) + ' R', 'Expectancy', cls(a.expectancy_r))
+    + tile(a.calmar, 'Calmar', cls(a.calmar));
+  // monthly heatmap PROMINENT (full width, right below the KPIs)
+  const M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const years = {};
+  for (const [ym, v] of Object.entries(a.monthly)) {
+    const [y, m] = ym.split('-'); (years[y] = years[y] || {})[+m - 1] = v;
+  }
+  let heat = '<table class="heat"><tr><th></th>' + M.map(m => `<th>${m}</th>`).join('') + '<th>Σ</th></tr>';
+  for (const y of Object.keys(years).sort().reverse()) {
+    let tot = 0;
+    heat += `<tr><th>${y}</th>`;
+    for (let m = 0; m < 12; m++) {
+      const v = years[y][m];
+      if (v == null) { heat += '<td style="color:#333">·</td>'; continue; }
+      tot += v;
+      const alpha = Math.min(Math.abs(v) / 8, 1) * 0.55 + 0.08;
+      const bg = v >= 0 ? `rgba(63,185,80,${alpha})` : `rgba(248,81,73,${alpha})`;
+      heat += `<td style="background:${bg}">${signed(v)}</td>`;
+    }
+    heat += `<td class="${tot>=0?'pos':'neg'}" style="font-weight:700">${signed(tot)}</td></tr>`;
+  }
+  heat = `<div class="anabox" style="margin:0 12px 12px"><div class="bt">Monthly returns %</div>${heat}</table></div>`;
+  // R histogram + TF robustness side by side
+  const maxN = Math.max(...a.histogram.map(b => b.n), 1);
+  const bars = a.histogram.map(b =>
+    `<div class="hb${b.x1 <= 0 ? ' negr' : ''}" style="height:${Math.round(b.n / maxN * 100)}%" title="${b.x0}R…${b.x1}R: ${b.n}"></div>`).join('');
+  const histo = `<div class="anabox"><div class="bt">R-multiple distribution</div>`
+    + `<div class="histo">${bars}</div>`
+    + `<div class="histo-x"><span>-3R</span><span>0</span><span>+5R</span></div></div>`;
+  const tfbox = `<div class="anabox"><div class="bt">TF robustness: same strategy, same period</div>`
+    + `<div id="tfScanBox">${renderTfScanRows()}</div></div>`;
+  el('btTrades').innerHTML = renderInsights()
+    + `<div class="agrid">${grid}</div>${heat}<div class="ana2col" style="margin-top:0">${histo}${tfbox}</div>`
+    + `<div class="empty" style="padding:0 14px 12px">Log-return basis · annualised over trades/year · R = trade return / stop risk</div>`;
+}
+
+// ---- TF robustness scan (runs automatically after every backtest) ----
+let tfScanData = null, tfScanBusy = false, tfScanToken = 0;
+function renderTfScanRows() {
+  if (tfScanBusy) return '<div class="empty">scanning 1h – 1d …</div>';
+  if (!tfScanData) return '<div class="empty">–</div>';
+  let h = '<table><tr><th>TF</th><th class="num">Return</th><th class="num">Sharpe</th><th class="num">Max DD</th><th class="num">Trades</th></tr>';
+  for (const r of tfScanData.tfs) {
+    const cur = r.tf === tf ? ' style="background:rgba(255,255,255,.09)"' : '';
+    h += `<tr${cur}><td style="font-weight:700">${r.tf}${r.tf === tf ? ' ◂' : ''}</td>`
+      + `<td class="num ${r.return>=0?'pos':'neg'}">${signed(r.return)}%</td>`
+      + `<td class="num ${cls2(r.sharpe)}">${r.sharpe ?? '–'}</td>`
+      + `<td class="num neg">${r.max_dd}%</td><td class="num">${r.trades}</td></tr>`;
+  }
+  return h + '</table>';
+}
+const cls2 = (v) => v == null ? '' : (v >= 0 ? 'pos' : 'neg');
+async function fetchTfScan() {
+  const token = ++tfScanToken;
+  tfScanBusy = true; tfScanData = null;
+  const box = el('tfScanBox'); if (box) box.innerHTML = renderTfScanRows();
+  try {
+    const syms = btData.mode === 'portfolio' ? btData.symbols : [btData.symbol];
+    const r = await fetch(`${API}/api/tfscan`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbols: syms, start: btData.start, end: btData.end, agent,
+                             tfs: ['1h', '2h', '4h', '6h', '12h', '1d'] }) });
+    if (token !== tfScanToken) return;          // stale scan (a newer backtest ran)
+    tfScanData = r.ok ? await r.json() : null;
+  } catch (e) { tfScanData = null; }
+  tfScanBusy = false;
+  const box2 = el('tfScanBox'); if (box2) box2.innerHTML = renderTfScanRows();
+}
+
+// ---- log scale (quant standard: on by default, toggle in the toolbar) ----
+let logScale = true;
+chart.priceScale('right').applyOptions({ mode: LightweightCharts.PriceScaleMode.Logarithmic });
+btEq.chart.priceScale('right').applyOptions({ mode: LightweightCharts.PriceScaleMode.Logarithmic });
+function toggleLog() {
+  logScale = !logScale;
+  el('tLog').classList.toggle('on', logScale);
+  chart.priceScale('right').applyOptions({
+    mode: logScale ? LightweightCharts.PriceScaleMode.Logarithmic : LightweightCharts.PriceScaleMode.Normal });
+}
+
+// ---- agent upload (with AI fallback for code without its own signals() contract) ----
+async function uploadAgent(input) {
+  const f = input.files[0]; if (!f) return;
+  const code = await f.text();
+  const name = f.name.replace(/\.py$/i, '');
+  const needsAi = !/def\s+signals/.test(code);
+  const btn = el('upBtn');
+  const prevText = btn.textContent;
+  if (needsAi) { btn.textContent = '⟳ AI converting …'; btn.disabled = true; }
+  try {
+    const r = await fetch(`${API}/api/agents/upload`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, code }) });
+    const j = await r.json();
+    if (!r.ok) { alert('Upload abgelehnt: ' + j.detail); return; }
+    await loadAgents();
+    el('agentSel').value = j.name; agent = j.name;
+    const d = j.detected || {};
+    const aiLine = d.ai_converted ? `· AI conversion: yes, the original had no signals() contract and was translated automatically\n` : '';
+    alert(`Agent "${j.name}" detected and active.\n${aiLine}`
+      + `· simulate(): ${d.simulate ? 'own exit logic' : 'standard exit engine (stop/target/bias)'}\n`
+      + `· Parameter P: ${d.params_P ? 'yes' : 'default {}'} · RISK: ${d.risk ? 'yes' : 'default 0.25 %'}\n`
+      + `Now run a backtest.`);
+  } catch (e) { alert('Upload error: ' + e.message); }
+  finally { btn.textContent = prevText; btn.disabled = false; }
+  input.value = '';
+}
+
+async function goLive() {
+  applyMode('live');
+  el('detailCard').style.display = 'none';
+  portfolioSeries.setData([]); clearLines(); btData = null; lastMulti = [];
+  const eq = await (await fetch(`${API}/api/equity`)).json();
+  eqMini.series.setData(eq.curve.map(p => ({ time: p.time, value: p.equity })));
+  await loadChart();
+}
+
+// ---- Live ----
+async function loadMarkers() {
+  const j = await (await fetch(`${API}/api/markers?symbol=${symbol}`)).json();
+  const sec = TF_SEC[tf];
+  candleSeries.setMarkers(j.markers.map(m => ({
+    time: Math.floor(m.candle_time / sec) * sec,
+    position: m.side === 'long' ? 'belowBar' : 'aboveBar',
+    color: m.side === 'long' ? '#3fb950' : '#f85149',
+    shape: m.side === 'long' ? 'arrowUp' : 'arrowDown',
+    text: `${m.side[0].toUpperCase()} ${m.tf}` })));
+}
+function drawLiveLines(account) {
+  clearLines();
+  const p = (account.positions || []).find(p => p.symbol === symbol);
+  if (!p) return;
+  addLine(p.entry_px, '#ffffff', 'Entry', false); addLine(p.sl, '#f85149', 'SL'); addLine(p.tp, '#3fb950', 'TP');
+}
+function renderAccount(a) {
+  lastAccount = a;
+  el('equity').textContent = fmt(a.equity) + ' $';
+  const set = (id, v, u='$') => { const e = el(id); e.textContent = signed(v) + ' ' + u; e.className = v >= 0 ? 'pos' : 'neg'; };
+  set('retpct', a.return_pct, '%'); set('realized', a.realized_pnl); set('unreal', a.unrealized_pnl);
+  el('fees').textContent = fmt(a.fees_paid) + ' $';
+  const box = el('positions');
+  if (!a.positions.length) box.innerHTML = '<div class="empty">none</div>';
+  else {
+    let html = '<table><tr><th>Sym</th><th>Side</th><th>Entry</th><th>uPnL</th><th></th></tr>';
+    for (const p of a.positions) {
+      const cls = p.unrealized >= 0 ? 'pos' : 'neg';
+      const src = p.source === 'agent' ? ' <span class="tag">agent</span>' : '';
+      html += `<tr><td class="clickable" onclick="viewSymbol('${p.symbol}')">${short(p.symbol)}${src}</td>`
+           +  `<td class="${p.side==='long'?'pos':'neg'}">${p.side}</td><td>${fmt(p.entry_px)}</td>`
+           +  `<td class="${cls}">${signed(p.unrealized)}<br><span class="sub">${signed(p.unrealized_pct)}%</span></td>`
+           +  `<td class="x" onclick="closePos('${p.symbol}')">✕</td></tr>`;
+    }
+    box.innerHTML = html + '</table>';
+  }
+  if (mode === 'live') drawLiveLines(a);
+  recalcSize();
+}
+function sigRow(s) {
+  const t = new Date(s.received_at * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  const rej = s.status === 'rejected' ? ' rejected' : '';
+  return `<div class="sig ${s.side}${rej}"><div class="clickable" onclick="viewSymbol('${s.symbol}')">`
+       + `<b>${short(s.symbol)}</b> <span class="${s.side==='long'?'pos':'neg'}">${s.side.toUpperCase()}</span></div>`
+       + `<div class="sub">${t} · ${s.tf} · entry ${fmt(s.entry)} · SL ${s.sl?fmt(s.sl):'—'} · TP ${s.tp?fmt(s.tp):'—'}`
+       + `${s.status==='rejected'?' · ✗ '+s.detail:''}</div></div>`;
+}
+async function loadFeed() {
+  const j = await (await fetch(`${API}/api/signals`)).json();
+  el('feed').innerHTML = j.signals.length ? j.signals.map(sigRow).join('') : '<div class="empty">no signals yet</div>';
+}
+async function loadChart() {
+  const r = await fetch(`${API}/api/history?symbol=${encodeURIComponent(symbol)}&interval=${tf}&limit=500`);
+  const j = await r.json();
+  candleSeries.setData(j.candles.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
+  curCandles = j.candles.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }));
+  renderIndicators();
+  setWatermark(`${symbol.replace('^','')} · ${tf}`);
+  // equities/indices: static Yahoo data, no live feed, no paper orders
+  const staticSrc = j.live === false;
+  setStatus(!staticSrc, staticSrc ? 'Yahoo · static (no live feed)' : 'live');
+  document.querySelectorAll('.btns button').forEach(b => b.disabled = staticSrc);
+  lastBar = j.candles.length ? { ...j.candles[j.candles.length - 1] } : null;
+  fitChart();
+  if (lastBar) setPrice(lastBar.close);
+  await loadMarkers();
+  if (lastAccount) drawLiveLines(lastAccount);
+}
+function viewSymbol(s) { symbol = s; el('symSel').value = s; lastBar = null; goLive(); }
+
+// ---- position size (risk-based / fixed) ----
+function setSizeMode(m) {
+  sizeMode = m;
+  [...el('sizeMode').children].forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  el('riskBox').style.display = m === 'risk' ? '' : 'none';
+  el('fixedBox').style.display = m === 'fixed' ? '' : 'none';
+  recalcSize();
+}
+function accountEquity() { return lastAccount ? lastAccount.equity : (parseFloat(el('startbal')?.value) || 5000); }
+function computeSize() {
+  if (sizeMode === 'fixed') return { size: parseFloat(el('size').value) || 0, riskUsd: null };
+  const eq = accountEquity();
+  const riskPct = parseFloat(el('riskPct').value) || 0;
+  const entry = lastClose;
+  const sl = el('sl').value ? parseFloat(el('sl').value) : null;
+  const riskUsd = eq * riskPct / 100;
+  if (!entry || !sl || sl <= 0) return { size: null, riskUsd, need: true };
+  const dist = Math.abs(entry - sl) / entry;
+  if (dist <= 0) return { size: null, riskUsd, need: true };
+  const size = Math.min(riskUsd / dist, eq * 20);        // sane leverage cap
+  return { size, riskUsd };
+}
+function recalcSize() {
+  const r = computeSize();
+  const info = el('sizeInfo');
+  if (sizeMode === 'fixed') { info.textContent = `Size: ${r.size ? fmt(r.size)+' $' : '–'}`; return; }
+  if (r.need || r.size == null) { info.innerHTML = `<span class="neg">Set a stop loss for risk sizing</span> · Risk ${r.riskUsd?fmt(r.riskUsd)+' $':'–'}`; return; }
+  info.textContent = `Size: ${fmt(r.size)} $ · Risk: ${fmt(r.riskUsd)} $ (${el('riskPct').value}%)`;
+}
+
+// ---- Actions ----
+async function order(side) {
+  const r = computeSize();
+  if (!r.size || r.size <= 0) { alert(sizeMode === 'risk' ? 'Enter a stop loss for risk sizing' : 'Enter a size'); return; }
+  const sl = el('sl').value ? parseFloat(el('sl').value) : null;
+  const tp = el('tp').value ? parseFloat(el('tp').value) : null;
+  const res = await fetch(`${API}/api/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ symbol, side, size_usd: r.size, sl, tp }) });
+  if (!res.ok) alert('Order abgelehnt: ' + (await res.json()).detail);
+}
+async function closePos(sym) { await fetch(`${API}/api/positions/${sym}/close`, { method: 'POST' }); }
+async function resetAccount() {
+  await fetch(`${API}/api/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ start_balance: parseFloat(el('startbal').value) }) });
+  eqMini.series.setData([]);
+}
+
+// ---- aggregation from the 1m price feed ----
+function onPrice(d) {
+  if (mode !== 'live' || d.symbol !== symbol) return;
+  setPrice(d.close);
+  const sec = TF_SEC[tf], bucket = Math.floor(d.time / sec) * sec;
+  let fresh = false;
+  if (!lastBar || bucket > lastBar.time) { lastBar = { time: bucket, open: d.open, high: d.high, low: d.low, close: d.close }; fresh = true; }
+  else if (bucket === lastBar.time) { lastBar.high = Math.max(lastBar.high, d.high); lastBar.low = Math.min(lastBar.low, d.low); lastBar.close = d.close; }
+  else return;
+  candleSeries.update({ time: lastBar.time, open: lastBar.open, high: lastBar.high, low: lastBar.low, close: lastBar.close });
+  // indicator sync (only when active)
+  if (indOn.ema1 || indOn.ema2 || indOn.vol) {
+    const bar = { ...lastBar, volume: (curCandles.length && curCandles[curCandles.length-1].time === bucket ? curCandles[curCandles.length-1].volume : 0) };
+    if (fresh) curCandles.push(bar);
+    else if (curCandles.length) curCandles[curCandles.length - 1] = bar;
+    renderIndicators();
+  }
+}
+
+// ---- Agenten ----
+async function loadAgents() {
+  try {
+    const j = await (await fetch(`${API}/api/agents`)).json();
+    fundedPresets = j.presets || {};
+    el('fpPreset').innerHTML = Object.entries(fundedPresets).map(([k, v]) => `<option value="${k}">${v.label||k}</option>`).join('');
+    applyPreset();
+    const list = j.agents || [];
+    el('agentSel').innerHTML = list.length
+      ? list.map(a => `<option value="${a.name}"${a.is_default?' selected':''}>${a.name}${a.is_default?' ★':''}</option>`).join('')
+      : `<option value="">— no agent found —</option>`;
+    agent = list.length ? (list.find(a => a.is_default) || list[0]).name : null;
+    el('agentSel').onchange = async (e) => {
+      agent = e.target.value;
+      el('prmOn').checked = false;      // the override is per agent; switch it off on change
+      await loadParams();
+      if (mode === 'backtest') runBacktest();
+    };
+    await loadParams();
+  } catch (e) { el('agentSel').innerHTML = `<option>Error</option>`; }
+}
+async function reloadAgents() {
+  try { await fetch(`${API}/api/agents/reload`, { method: 'POST' }); } catch (e) {}
+  await loadAgents();
+}
+
+// ---- Init ----
+async function init() {
+  const meta = await (await fetch(`${API}/api/symbols`)).json();
+  stocksMeta = meta.stocks || {}; indicesMeta = meta.indices || {};
+  const opt = (s, label) => `<option value="${s}"${s===symbol?' selected':''}>${label||s}</option>`;
+  el('symSel').innerHTML =
+      `<optgroup label="Crypto">${meta.symbols.map(s => opt(s)).join('')}</optgroup>`
+    + `<optgroup label="Equities / ETFs">${Object.entries(stocksMeta).map(([s,l]) => opt(s, `${s} · ${l}`)).join('')}</optgroup>`
+    + `<optgroup label="Indices">${Object.entries(indicesMeta).map(([s,l]) => opt(s, `${s.replace('^','')} · ${l}`)).join('')}</optgroup>`;
+  el('tfSel').innerHTML = meta.intervals.map(i => `<option${i===tf?' selected':''}>${i}</option>`).join('');
+  el('symSel').onchange = (e) => { symbol = e.target.value; lastBar = null; mode === 'backtest' ? doBacktest([symbol]) : goLive(); };
+  // TF change in the backtest: keep the current view (single symbol stays
+  // single symbol, portfolio stays portfolio) instead of just taking the chips.
+  el('tfSel').onchange = (e) => {
+    tf = e.target.value; lastBar = null;
+    if (mode !== 'backtest') { loadChart(); return; }
+    if (btData && btData.mode === 'single') doBacktest([btData.symbol]);
+    else if (btData && btData.mode === 'portfolio') doBacktest(btData.symbols);
+    else runBacktest();
+  };
+  await loadAgents();
+  setSizeMode('risk');
+
+  // backtest chips, grouped: crypto | equities/ETFs | indices
+  const chip = (s, label) => `<span class="chip${selectedBt.has(s)?' on':''}" data-s="${s}" onclick="toggleChip('${s}',this)" title="${label||s}">${label||short(s)}</span>`;
+  el('btChips').innerHTML =
+      `<div class="chipgroup-label">Crypto</div>` + meta.symbols.map(s => chip(s)).join('')
+    + `<div class="chipgroup-label">Equities / ETFs</div>` + Object.keys(stocksMeta).map(s => chip(s, s)).join('')
+    + `<div class="chipgroup-label">Indices</div>` + Object.keys(indicesMeta).map(s => chip(s, s.replace('^',''))).join('');
+
+  // default period: last 90 days
+  el('btTo').value = new Date().toISOString().slice(0, 10);
+  el('btFrom').value = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+
+  const eq = await (await fetch(`${API}/api/equity`)).json();
+  if (eq.curve.length) eqMini.series.setData(eq.curve.map(p => ({ time: p.time, value: p.equity })));
+  renderAccount(await (await fetch(`${API}/api/account`)).json());
+  await loadChart(); await loadFeed(); connectWS();
+}
+function toggleChip(s, elm) { selectedBt.has(s) ? selectedBt.delete(s) : selectedBt.add(s); elm.classList.toggle('on'); }
+function btAll() {
+  const chips = [...el('btChips').querySelectorAll('.chip')];
+  selectedBt = new Set(chips.map(c => c.dataset.s));
+  chips.forEach(c => c.classList.add('on'));
+}
+function btNone() { selectedBt.clear(); [...el('btChips').querySelectorAll('.chip')].forEach(c => c.classList.remove('on')); }
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws/stream`);
+  ws.onopen = () => setStatus(true, 'live');
+  ws.onclose = () => { setStatus(false, 'getrennt — reconnect…'); setTimeout(connectWS, 1500); };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'price') onPrice(msg.data);
+    else if (msg.type === 'account') { renderAccount(msg.data); if (mode === 'live' && lastBar) eqMini.series.update({ time: lastBar.time, value: msg.data.equity }); }
+    else if (msg.type === 'signal') { loadFeed(); if (mode === 'live' && msg.data.symbol === symbol) loadMarkers(); }
+    else if (msg.type === 'status' && !isEquity(symbol)) setStatus(msg.data.feed === 'connected', msg.data.feed);
+  };
+}
+
+resize();
+init().catch(e => setStatus(false, 'Error: ' + e.message));
+</script>
+</body>
+</html>

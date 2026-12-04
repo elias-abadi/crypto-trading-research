@@ -1,16 +1,16 @@
-"""Dual Supertrend + EMA/RSI-Filter — QuantConnect-League-Strategie.
+"""Dual Supertrend + EMA/RSI filter (QuantConnect League strategy).
 
-Quelle: QuantConnect League "Crypto and Stock Momentum" (2024-Q2) —
-EMA-Trendfilter + RSI-Momentum + ZWEI Supertrend-Indikatoren (10, x2.5 und
-10, x3.0); beide muessen buellish sein -> weniger Fehlsignale. Supertrend
-selbst: Olivier Seban. Vielgenutzt in QC-Community-Leaderboards.
+Source: QuantConnect League "Crypto and Stock Momentum" (2024 Q2):
+EMA trend filter + RSI momentum + TWO Supertrend indicators (10, x2.5 and
+10, x3.0); both must be bullish -> fewer false signals. Supertrend itself:
+Olivier Seban. Widely used on QC community leaderboards.
 
-- Long : beide Supertrends drehen bullish, Close > EMA(200), RSI(14) > 50
-- Short: gespiegelt
-- Stop 2*ATR, Target 2:1, Bias-Exit vs. Supertrend(10, 3.0)-Linie
-  (die natuerliche Supertrend-Exit-Logik: Flip der Linie = Ausstieg)
+- Long : both Supertrends turn bullish, close > EMA(200), RSI(14) > 50
+- Short: mirrored
+- Stop 2*ATR, target 2:1, bias exit vs. the Supertrend(10, 3.0) line
+  (the natural Supertrend exit logic: a flip of the line = exit)
 
-KEIN simulate() — Standard-Exit-Engine des Labs.
+NO simulate(); uses the lab's standard exit engine.
 """
 import numpy as np
 import pandas as pd
@@ -39,7 +39,7 @@ def _rsi(close, length):
 
 
 def _supertrend(df, period, mult):
-    """-> (linie: Series, richtung: Series[+1 bullish / -1 bearish])."""
+    """-> (line: Series, direction: Series[+1 bullish / -1 bearish])."""
     hl2 = (df["high"] + df["low"]) / 2
     a = _atr(df, period)
     ub = (hl2 + mult * a).values

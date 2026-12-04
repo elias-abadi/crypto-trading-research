@@ -1,4 +1,4 @@
--- Jeder Run wird geloggt, auch gescheiterte (nötig für Deflated Sharpe + ehrliche Doku).
+-- Every run is logged, failed ones too (needed for the Deflated Sharpe + honest documentation).
 
 CREATE TABLE IF NOT EXISTS runs (
     run_id          TEXT PRIMARY KEY,
@@ -8,23 +8,23 @@ CREATE TABLE IF NOT EXISTS runs (
     strategy_name   TEXT NOT NULL,
     symbol          TEXT NOT NULL,
     timeframe       TEXT NOT NULL,
-    parameter_set   TEXT,            -- JSON der finalen Auswahl
+    parameter_set   TEXT,            -- JSON of the final selection
     data_window     TEXT,            -- train / validation / holdout + Datumsgrenzen
     n_folds         INTEGER,
     n_trades        INTEGER,
     wins            INTEGER,
     losses          INTEGER,
     win_rate        REAL,
-    rr              REAL,            -- CRV: Ø Gewinn / Ø Verlust
-    profit_factor   REAL,            -- Summe Gewinne / Summe Verluste
-    expectancy      REAL,            -- Ø Ergebnis pro Trade
+    rr              REAL,            -- reward-to-risk: avg win / avg loss
+    profit_factor   REAL,            -- sum of wins / sum of losses
+    expectancy      REAL,            -- average result per trade
     sharpe          REAL,            -- Walk-Forward-OOS-Sharpe (annualisiert)
     max_drawdown    REAL,
     total_return    REAL,
-    val_sharpe      REAL,            -- Validation-Segment (nur wenn Train bestanden)
+    val_sharpe      REAL,            -- validation segment (only if train passed)
     val_n_trades    INTEGER,
-    deflated_sharpe REAL,            -- DSR-Wahrscheinlichkeit nach n_trials_total
-    n_trials_total  INTEGER,         -- kumulierte Trials über alle Runs zum Zeitpunkt
+    deflated_sharpe REAL,            -- DSR probability given n_trials_total
+    n_trials_total  INTEGER,         -- cumulative trials across all runs at that time
     sensitivity_passed INTEGER,
     status          TEXT NOT NULL,   -- passed_train / passed_validation / rejected
     rejection_reason TEXT,
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS runs (
     notes_elias     TEXT
 );
 
--- Jede einzelne getestete Parameter-Kombination (Basis für DSR-Trial-Count).
+-- Every single tested parameter combination (basis for the DSR trial count).
 CREATE TABLE IF NOT EXISTS trials (
     trial_id      INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id        TEXT NOT NULL,
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS trials (
     FOREIGN KEY (run_id) REFERENCES runs(run_id)
 );
 
--- Audit-Trail: Holdout darf nur einmal am Ende angefasst werden.
+-- Audit trail: the holdout may be touched only once, at the end.
 CREATE TABLE IF NOT EXISTS holdout_access (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id    TEXT,

@@ -1,16 +1,16 @@
-"""Golden Cross / Death Cross — SMA(50/200)-Kreuzung.
+"""Golden cross / death cross: SMA(50/200) crossover.
 
-Quelle: klassisches, vielfach publiziertes Signal (u. a. ausführlich
-untersucht in Brock/Lakonishok/LeBaron, "Simple Technical Trading Rules
-and the Stochastic Properties of Stock Returns", Journal of Finance 1992 —
-die meistzitierte akademische Studie zu MA-Regeln).
+Source: a classic, widely published signal (studied at length in, among
+others, Brock/Lakonishok/LeBaron, "Simple Technical Trading Rules and the
+Stochastic Properties of Stock Returns", Journal of Finance 1992, the
+most-cited academic study of moving-average rules).
 
-- Long : SMA(50) kreuzt ueber SMA(200)  (Golden Cross)
-- Short: SMA(50) kreuzt unter SMA(200)  (Death Cross)
-- Stop 3*ATR, Target 3:1, Bias-Exit vs. SMA(50)
-- Sehr wenige Signale je Symbol/TF — auf niedrigen TFs entsprechend mehr.
+- Long : SMA(50) crosses above SMA(200)  (golden cross)
+- Short: SMA(50) crosses below SMA(200)  (death cross)
+- Stop 3*ATR, target 3:1, bias exit vs. SMA(50)
+- Very few signals per symbol/timeframe; more on lower timeframes.
 
-HINWEIS: bewusst KEIN simulate() — Standard-Exit-Engine des Labs.
+NOTE: deliberately NO simulate(); uses the lab's standard exit engine.
 """
 import numpy as np
 import pandas as pd
